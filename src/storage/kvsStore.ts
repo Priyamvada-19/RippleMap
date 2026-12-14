@@ -2,6 +2,7 @@ import type {
   ActivityEvent,
   AnalysisHistoryItem,
   ImpactAnalysis,
+  SavedWhatIfScenario,
   SettingsConfig,
 } from '../models/index';
 import { DEFAULT_SETTINGS, normalizeWeights } from '../utils/validation';
@@ -11,10 +12,12 @@ const KEYS = {
   HISTORY: 'ripplemap:history',
   ACTIVITY: 'ripplemap:activity',
   ANALYSIS_PREFIX: 'ripplemap:analysis:',
+  WHATIF_SCENARIOS: 'ripplemap:whatif:scenarios',
 };
 
 const MAX_HISTORY_ITEMS = 40;
 const MAX_ACTIVITY_ITEMS = 60;
+const MAX_WHATIF_SCENARIOS = 25;
 
 // In-memory fallback used only when Forge KVS runtime is absent (e.g. unit tests).
 const memoryFallback = new Map<string, unknown>();
@@ -190,4 +193,30 @@ export async function clearLiveCache(): Promise<void> {
   }
   await kvSet(KEYS.HISTORY, []);
   await kvSet(KEYS.ACTIVITY, []);
+}
+
+export async function getSavedScenarios(): Promise<SavedWhatIfScenario[]> {
+  return (await kvGet<SavedWhatIfScenario[]>(KEYS.WHATIF_SCENARIOS)) ?? [];
+}
+
+export async function saveWhatIfScenario(
+  scenario: SavedWhatIfScenario
+): Promise<SavedWhatIfScenario[]> {
+  if (scenario.mode === 'demo') {
+    return [];
+  }
+  const existing = await getSavedScenarios();
+  const filtered = existing.filter((s) => s.scenarioId !== scenario.scenarioId);
+  const next = [scenario, ...filtered].slice(0, MAX_WHATIF_SCENARIOS);
+  await kvSet(KEYS.WHATIF_SCENARIOS, next);
+  return next;
+}
+
+export async function deleteWhatIfScenario(
+  scenarioId: string
+): Promise<SavedWhatIfScenario[]> {
+  const existing = await getSavedScenarios();
+  const next = existing.filter((s) => s.scenarioId !== scenarioId);
+  await kvSet(KEYS.WHATIF_SCENARIOS, next);
+  return next;
 }

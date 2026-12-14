@@ -4,8 +4,14 @@ import type {
   ImpactAnalysis,
   IntegrationStatus,
   IssueSummaryItem,
+  SavedWhatIfScenario,
   SettingsConfig,
+  WhatIfScenarioInput,
 } from '../types';
+import {
+  buildSavedScenarioRecord,
+  runDemoWhatIfSimulation,
+} from '../services/whatIfSimulatorClient';
 
 export const DEMO_DEFAULT_SETTINGS: SettingsConfig = {
   weights: {
@@ -1146,4 +1152,55 @@ export const DEMO_ACTIVITY: ActivityEvent[] = [
     actor: 'Arjun Mehta',
     mode: 'demo',
   },
+];
+
+export const DEMO_WHATIF_DEFAULT_SCENARIO: WhatIfScenarioInput = {
+  scenarioId: 'demo-whatif-pay104-auth-replacement',
+  name: '[DEMO] PAY-104 Auth Service Replacement',
+  startingPointType: 'issue',
+  issueKey: 'PAY-104',
+  projectKey: 'PAYMENTS',
+  componentName: 'payment-auth-gateway',
+  changeDescription:
+    'Replace legacy payment-auth-gateway token validation service with centralized OAuth2 Token Broker v2 and short-lived audience-scoped JWT rotation.',
+  affectedComponent: 'oauth2-token-broker-v2',
+  changeType: 'service_replacement',
+  changeScope: 'org_wide',
+  estimatedSeverity: 'Critical',
+  proposedRelease: '2026.12-Release-1',
+};
+
+const DEMO_WHATIF_ISOLATED_SCENARIO: WhatIfScenarioInput = {
+  scenarioId: 'demo-whatif-pay104-isolated-config',
+  name: '[DEMO] PAY-104 Staged Config Feature Flag',
+  startingPointType: 'issue',
+  issueKey: 'PAY-104',
+  projectKey: 'PAYMENTS',
+  componentName: 'payment-auth-gateway',
+  changeDescription:
+    'Introduce feature-flagged token TTL config toggle limited to PAYMENTS core before downstream migration.',
+  affectedComponent: 'payment-auth-gateway',
+  changeType: 'configuration_change',
+  changeScope: 'isolated',
+  estimatedSeverity: 'Medium',
+  proposedRelease: '',
+};
+
+export const DEMO_SAVED_SCENARIOS: SavedWhatIfScenario[] = [
+  buildSavedScenarioRecord(
+    runDemoWhatIfSimulation(
+      PAY_104_ANALYSIS,
+      DEMO_WHATIF_DEFAULT_SCENARIO,
+      DEMO_DEFAULT_SETTINGS
+    ),
+    DEMO_WHATIF_DEFAULT_SCENARIO.name
+  ),
+  buildSavedScenarioRecord(
+    runDemoWhatIfSimulation(
+      PAY_104_ANALYSIS,
+      DEMO_WHATIF_ISOLATED_SCENARIO,
+      DEMO_DEFAULT_SETTINGS
+    ),
+    DEMO_WHATIF_ISOLATED_SCENARIO.name
+  ),
 ];

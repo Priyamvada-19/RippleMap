@@ -13,24 +13,32 @@ import {
   DEMO_HISTORY,
   DEMO_INTEGRATIONS,
   DEMO_ISSUES,
+  DEMO_SAVED_SCENARIOS,
+  DEMO_WHATIF_DEFAULT_SCENARIO,
 } from './demo/sampleOrg';
 import { ActivityPage } from './features/activity/ActivityPage';
 import { OverviewPage } from './features/dashboard/OverviewPage';
 import { ImpactExplorerPage } from './features/impact-explorer/ImpactExplorerPage';
 import { RiskAnalysisPage } from './features/risk-analysis/RiskAnalysisPage';
+import { WhatIfSimulatorPage } from './features/what-if/WhatIfSimulatorPage';
 import { IntegrationsPage } from './pages/IntegrationsPage';
 import { IssuePanelView } from './pages/IssuePanelView';
 import { SettingsPage } from './pages/SettingsPage';
 import {
   clearLiveHistoryCache,
   createLiveJiraTask,
+  deleteLiveWhatIfScenario,
   detectForgeContext,
   fetchDashboardBootstrap,
+  fetchLiveSavedScenarios,
   refreshLiveIntegrationsHealth,
   runLiveImpactAnalysis,
+  runLiveWhatIfSimulation,
   saveLiveSettings,
+  saveLiveWhatIfScenario,
   type ForgeContextInfo,
 } from './services/bridgeClient';
+import { runDemoWhatIfSimulation } from './services/whatIfSimulatorClient';
 import type {
   ActivityEvent,
   AnalysisHistoryItem,
@@ -40,7 +48,10 @@ import type {
   IntegrationStatus,
   IssueSummaryItem,
   RecommendedAction,
+  SavedWhatIfScenario,
   SettingsConfig,
+  WhatIfScenarioInput,
+  WhatIfSimulationResult,
 } from './types';
 
 interface ToastItem {
@@ -69,6 +80,8 @@ export const App: React.FC = () => {
   const [liveSiteBaseUrl, setLiveSiteBaseUrl] = useState<string | undefined>(undefined);
   const [liveIssuesError, setLiveIssuesError] = useState<string | undefined>(undefined);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<string | undefined>(undefined);
+  const [liveSavedScenarios, setLiveSavedScenarios] = useState<SavedWhatIfScenario[]>([]);
+  const [liveSimResult, setLiveSimResult] = useState<WhatIfSimulationResult | null>(null);
 
   // Demo state (isolated in-memory simulation)
   const [demoSelectedKey, setDemoSelectedKey] = useState<string>('PAY-104');
@@ -76,6 +89,15 @@ export const App: React.FC = () => {
   const [demoHistory, setDemoHistory] = useState<AnalysisHistoryItem[]>(DEMO_HISTORY);
   const [demoActivity, setDemoActivity] = useState<ActivityEvent[]>(DEMO_ACTIVITY);
   const [demoSettings, setDemoSettings] = useState<SettingsConfig>(DEMO_DEFAULT_SETTINGS);
+  const [demoSavedScenarios, setDemoSavedScenarios] =
+    useState<SavedWhatIfScenario[]>(DEMO_SAVED_SCENARIOS);
+  const [demoSimResult, setDemoSimResult] = useState<WhatIfSimulationResult>(() =>
+    runDemoWhatIfSimulation(
+      DEMO_ANALYSES['PAY-104'],
+      DEMO_WHATIF_DEFAULT_SCENARIO,
+      DEMO_DEFAULT_SETTINGS
+    )
+  );
 
   // Walkthrough state (Demo Mode only)
   const [walkthroughActive, setWalkthroughActive] = useState(false);
@@ -85,6 +107,8 @@ export const App: React.FC = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [isSimulating, setIsSimulating] = useState(false);
+  const [simError, setSimError] = useState<string | null>(null);
   const [showNewReviewModal, setShowNewReviewModal] = useState(false);
   const [pendingTaskRec, setPendingTaskRec] = useState<RecommendedAction | null>(null);
   const [isCreatingTask, setIsCreatingTask] = useState(false);
@@ -101,7 +125,10 @@ export const App: React.FC = () => {
   const loadLiveBootstrap = async (ctx: ForgeContextInfo) => {
     setIsRefreshing(true);
     try {
-      const data = await fetchDashboardBootstrap();
+      const [data, savedScenarios] = await Promise.all([
+        fetchDashboardBootstrap(),
+        fetchLiveSavedScenarios().catch(() => []),
+      ]);
       setLiveHistory(data.history);
       setLiveActivity(data.activity);
       setLiveSettings(data.settings);
@@ -109,6 +136,7 @@ export const App: React.FC = () => {
       setLiveIntegrations(data.integrations);
       setLiveSiteBaseUrl(data.siteBaseUrl || ctx.siteUrl);
       setLiveIssuesError(data.issuesError);
+      setLiveSavedScenarios(savedScenarios);
       setLastRefreshedAt(data.lastRefreshedAt || new Date().toISOString());
 
       const contextKey = ctx.contextIssueKey || data.contextIssueKey;
@@ -160,6 +188,12 @@ export const App: React.FC = () => {
   const currentSelectedKey = mode === 'demo' ? demoSelectedKey : liveSelectedKey;
   const currentAnalysis =
     mode === 'demo' ? demoAnalyses[demoSelectedKey] ?? DEMO_ANALYSES['PAY-104'] : liveAnalysis;
+  const currentSavedScenarios = mode === 'demo' ? demoSavedScenarios : liveSavedScenarios;
+  const currentSimResult = mode === 'demo' ? demoSimResult : liveSimResult;
+  const modalBaseAnalysis =
+    activePage === 'simulator' && currentSimResult
+      ? currentSimResult.baselineAnalysis
+      : currentAnalysis;
 
   const workspaceLabel = (() => {
     if (mode === 'demo') return 'Sample Org (Demo)';
@@ -234,7 +268,15 @@ export const App: React.FC = () => {
     setDemoHistory(DEMO_HISTORY);
     setDemoActivity(DEMO_ACTIVITY);
     setDemoSettings(DEMO_DEFAULT_SETTINGS);
+    setDemoSavedScenarios(DEMO_SAVED_SCENARIOS);
     setDemoSelectedKey('PAY-104');
+    setDemoSimResult(
+      runDemoWhatIfSimulation(
+        DEMO_ANALYSES['PAY-104'],
+        DEMO_WHATIF_DEFAULT_SCENARIO,
+        DEMO_DEFAULT_SETTINGS
+      )
+    );
     setWalkthroughStep(0);
     pushToast('Demo Workspace reset to initial PAY-104 state.');
   };
@@ -289,9 +331,10 @@ export const App: React.FC = () => {
     setIsCreatingTask(true);
 
     try {
+      const targetRootKey = modalBaseAnalysis?.rootIssue.key || currentSelectedKey;
       if (mode === 'demo') {
         const simKey = `${input.projectKey}-SIM-${Math.floor(100 + Math.random() * 899)}`;
-        const activeDemo = currentAnalysis!;
+        const activeDemo = modalBaseAnalysis ?? currentAnalysis!;
         const updatedDemo = {
           ...activeDemo,
           recommendations: activeDemo.recommendations.map((r) =>
@@ -299,13 +342,22 @@ export const App: React.FC = () => {
           ),
         };
         setDemoAnalyses((prev) => ({ ...prev, [updatedDemo.rootIssue.key]: updatedDemo }));
+        setDemoSimResult((prev) => ({
+          ...prev,
+          simulatedAnalysis: {
+            ...prev.simulatedAnalysis,
+            recommendations: prev.simulatedAnalysis.recommendations.map((r) =>
+              r.id === pendingTaskRec.id ? { ...r, executedIssueKey: simKey } : r
+            ),
+          },
+        }));
         setDemoActivity((prev) => [
           {
             id: `demo-task-${Date.now()}`,
             type: 'task_created',
             title: `[DEMO SIMULATION] Created ${simKey}`,
             detail: input.summary,
-            issueKey: updatedDemo.rootIssue.key,
+            issueKey: targetRootKey,
             createdIssueKey: simKey,
             timestamp: new Date().toISOString(),
             mode: 'demo',
@@ -331,6 +383,19 @@ export const App: React.FC = () => {
             ),
           });
         }
+        if (liveSimResult) {
+          setLiveSimResult({
+            ...liveSimResult,
+            simulatedAnalysis: {
+              ...liveSimResult.simulatedAnalysis,
+              recommendations: liveSimResult.simulatedAnalysis.recommendations.map((r) =>
+                r.id === pendingTaskRec.id
+                  ? { ...r, executedIssueKey: res.issueKey, executedIssueUrl: res.issueUrl }
+                  : r
+              ),
+            },
+          });
+        }
         const data = await fetchDashboardBootstrap();
         setLiveActivity(data.activity);
         pushToast(res.message);
@@ -341,6 +406,113 @@ export const App: React.FC = () => {
     } finally {
       setIsCreatingTask(false);
     }
+  };
+
+  const handleSelectSimBaselineIssue = async (issueKey: string) => {
+    setSimError(null);
+    if (mode === 'demo') {
+      const cleanKey = issueKey.trim().toUpperCase();
+      const base = demoAnalyses[cleanKey] ?? DEMO_ANALYSES['PAY-104'];
+      setDemoSelectedKey(base.rootIssue.key);
+      setDemoSimResult(
+        runDemoWhatIfSimulation(
+          base,
+          {
+            ...demoSimResult.scenario,
+            issueKey: base.rootIssue.key,
+            projectKey: base.rootIssue.projectKey,
+          },
+          demoSettings
+        )
+      );
+      return;
+    }
+
+    setLiveSelectedKey(issueKey);
+    setIsAnalyzing(true);
+    try {
+      const result = await runLiveImpactAnalysis(issueKey, false);
+      setLiveAnalysis(result);
+    } catch (err) {
+      setSimError(err instanceof Error ? err.message : `Unable to load baseline ${issueKey}`);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleRunWhatIfSimulation = async (scenario: WhatIfScenarioInput) => {
+    setSimError(null);
+    setIsSimulating(true);
+    try {
+      if (mode === 'demo') {
+        const keyCandidate = scenario.issueKey?.trim().toUpperCase();
+        let anchor: ImpactAnalysis | undefined = keyCandidate ? demoAnalyses[keyCandidate] : undefined;
+        if (!anchor && scenario.startingPointType === 'project' && scenario.projectKey) {
+          const match = DEMO_ISSUES.find((i) => i.projectKey === scenario.projectKey);
+          if (match) anchor = demoAnalyses[match.key];
+        }
+        if (!anchor && scenario.startingPointType === 'dependency' && scenario.dependencyKey) {
+          anchor = demoAnalyses[scenario.dependencyKey];
+        }
+        const baseline = anchor ?? currentAnalysis ?? DEMO_ANALYSES['PAY-104'];
+        const res = runDemoWhatIfSimulation(baseline, scenario, demoSettings);
+        setDemoSimResult(res);
+        pushToast(`Simulated "${res.scenario.name}" (Demo Mode · no Jira writes).`);
+        return;
+      }
+
+      const res = await runLiveWhatIfSimulation(scenario);
+      setLiveSimResult(res);
+      if (!liveAnalysis || liveAnalysis.rootIssue.key !== res.baselineAnalysis.rootIssue.key) {
+        setLiveAnalysis(res.baselineAnalysis);
+        setLiveSelectedKey(res.baselineAnalysis.rootIssue.key);
+      }
+      pushToast(`Simulation "${res.scenario.name}" complete (read-only).`);
+    } catch (err) {
+      setSimError(err instanceof Error ? err.message : 'What-if simulation failed');
+    } finally {
+      setIsSimulating(false);
+    }
+  };
+
+  const handleSaveWhatIfScenario = async (record: SavedWhatIfScenario) => {
+    if (mode === 'demo') {
+      const demoRecord: SavedWhatIfScenario = { ...record, mode: 'demo' };
+      setDemoSavedScenarios((prev) => [
+        demoRecord,
+        ...prev.filter((s) => s.scenarioId !== demoRecord.scenarioId),
+      ]);
+      pushToast(`Saved demo scenario "${demoRecord.name}".`);
+      return;
+    }
+
+    const updated = await saveLiveWhatIfScenario({ ...record, mode: 'live' });
+    setLiveSavedScenarios(updated);
+    pushToast(`Saved scenario "${record.name}" to Forge storage.`);
+  };
+
+  const handleDeleteWhatIfScenario = async (scenarioId: string) => {
+    if (mode === 'demo') {
+      setDemoSavedScenarios((prev) => prev.filter((s) => s.scenarioId !== scenarioId));
+      pushToast('Removed scenario from Demo Workspace.');
+      return;
+    }
+    const updated = await deleteLiveWhatIfScenario(scenarioId);
+    setLiveSavedScenarios(updated);
+    pushToast('Deleted saved scenario.');
+  };
+
+  const handleLoadPay104Demo = () => {
+    setSimError(null);
+    setDemoSelectedKey('PAY-104');
+    setDemoSimResult(
+      runDemoWhatIfSimulation(
+        DEMO_ANALYSES['PAY-104'],
+        DEMO_WHATIF_DEFAULT_SCENARIO,
+        demoSettings
+      )
+    );
+    pushToast('Loaded PAY-104 Authentication Service Replacement demo simulation.');
   };
 
   const handleRefresh = async () => {
@@ -481,11 +653,14 @@ export const App: React.FC = () => {
             />
           )}
 
-          {analysisError && activePage !== 'explorer' && activePage !== 'integrations' && (
-            <div className="rm-alert rm-alert-error" style={{ marginBottom: 14 }}>
-              {analysisError}
-            </div>
-          )}
+          {analysisError &&
+            activePage !== 'explorer' &&
+            activePage !== 'integrations' &&
+            activePage !== 'simulator' && (
+              <div className="rm-alert rm-alert-error" style={{ marginBottom: 14 }}>
+                {analysisError}
+              </div>
+            )}
 
           {activePage === 'overview' && (
             <OverviewPage
@@ -516,6 +691,26 @@ export const App: React.FC = () => {
               onSelectAndAnalyze={(key, force) => handleSelectAndAnalyze(key, force)}
               onRequestCreateTask={(rec) => setPendingTaskRec(rec)}
               onOpenNewReview={() => setShowNewReviewModal(true)}
+            />
+          )}
+
+          {activePage === 'simulator' && (
+            <WhatIfSimulatorPage
+              mode={mode}
+              issues={currentIssues}
+              baselineAnalysis={currentAnalysis}
+              settings={currentSettings}
+              simResult={currentSimResult}
+              savedScenarios={currentSavedScenarios}
+              isSimulating={isSimulating}
+              isLoadingBaseline={isAnalyzing}
+              error={simError}
+              onSelectBaselineIssue={handleSelectSimBaselineIssue}
+              onRunSimulation={handleRunWhatIfSimulation}
+              onSaveScenario={handleSaveWhatIfScenario}
+              onDeleteScenario={handleDeleteWhatIfScenario}
+              onRequestCreateTask={(rec) => setPendingTaskRec(rec)}
+              onLoadPay104Demo={handleLoadPay104Demo}
             />
           )}
 
@@ -572,11 +767,11 @@ export const App: React.FC = () => {
         />
       )}
 
-      {pendingTaskRec && currentAnalysis && (
+      {pendingTaskRec && modalBaseAnalysis && (
         <ConfirmTaskModal
           recommendation={pendingTaskRec}
-          rootIssueKey={currentAnalysis.rootIssue.key}
-          defaultProjectKey={currentAnalysis.rootIssue.projectKey}
+          rootIssueKey={modalBaseAnalysis.rootIssue.key}
+          defaultProjectKey={modalBaseAnalysis.rootIssue.projectKey}
           mode={mode}
           isSubmitting={isCreatingTask}
           onCancel={() => setPendingTaskRec(null)}

@@ -20,6 +20,10 @@ const PAGE_META: Record<DashboardPage, { title: string; subtitle: string }> = {
     title: 'Impact Explorer',
     subtitle: 'Interactive dependency topology, source evidence inspection, and suggested next steps.',
   },
+  simulator: {
+    title: 'What-if Impact Simulator',
+    subtitle: 'Understand the potential impact before making the change.',
+  },
   risk: {
     title: 'Risk & Dependencies',
     subtitle: 'Deterministic risk scoring breakdown, cross-team exposure, and unresolved blockers.',

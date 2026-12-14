@@ -7,7 +7,10 @@ import type {
   ImpactAnalysis,
   IntegrationStatus,
   IssueSummaryItem,
+  SavedWhatIfScenario,
   SettingsConfig,
+  WhatIfScenarioInput,
+  WhatIfSimulationResult,
 } from '../models/index';
 import { checkConfluenceHealth } from '../services/confluence/confluenceService';
 import { analyzeJiraIssueImpact } from '../services/impact-engine/impactEngine';
@@ -19,16 +22,20 @@ import {
   getSiteBaseUrl,
   listRecentWorkspaceIssues,
 } from '../services/jira/jiraService';
+import { runLiveWhatIfSimulation } from '../services/simulator/whatIfService';
 import { checkTeamworkGraphHealth } from '../services/teamwork-graph/teamworkGraphService';
 import {
   appendActivity,
   clearLiveCache,
+  deleteWhatIfScenario,
   getActivityLog,
   getAnalysisHistory,
   getCachedAnalysis,
+  getSavedScenarios,
   getSettings,
   saveAnalysis,
   saveSettings,
+  saveWhatIfScenario,
 } from '../storage/kvsStore';
 import {
   isValidIssueKey,
@@ -282,6 +289,51 @@ resolver.define('getIntegrationsHealth', async (req) => {
 resolver.define('clearCache', async () => {
   await clearLiveCache();
   return ok({ cleared: true });
+});
+
+export async function handleRunWhatIfSimulation(
+  payload: Partial<WhatIfScenarioInput>,
+  context?: { cloudId?: string }
+): Promise<ResolverResponse<WhatIfSimulationResult>> {
+  try {
+    const settings = await getSettings();
+    const result = await runLiveWhatIfSimulation(payload, settings, context?.cloudId);
+    return ok(result);
+  } catch (err) {
+    return fail(`What-if simulation failed: ${safeErrorMessage(err)}`);
+  }
+}
+
+resolver.define('runWhatIfSimulation', async (req) => {
+  const payload = (req.payload ?? {}) as Partial<WhatIfScenarioInput>;
+  const ctx = req.context as { cloudId?: string };
+  return handleRunWhatIfSimulation(payload, ctx);
+});
+
+resolver.define('getSavedScenarios', async () => {
+  const scenarios = await getSavedScenarios();
+  return ok(scenarios);
+});
+
+resolver.define('saveWhatIfScenario', async (req) => {
+  const payload = (req.payload ?? {}) as SavedWhatIfScenario;
+  if (!payload?.scenarioId || !payload?.name || !payload?.scenario) {
+    return fail('Invalid scenario payload.');
+  }
+  if (payload.mode === 'demo') {
+    return fail('Demo scenarios cannot be persisted into live Forge storage.');
+  }
+  const updated = await saveWhatIfScenario(payload);
+  return ok(updated);
+});
+
+resolver.define('deleteWhatIfScenario', async (req) => {
+  const payload = (req.payload ?? {}) as { scenarioId?: string };
+  if (!payload?.scenarioId) {
+    return fail('Scenario ID is required.');
+  }
+  const updated = await deleteWhatIfScenario(sanitizeText(payload.scenarioId, 80));
+  return ok(updated);
 });
 
 export const resolverHandler = resolver.getDefinitions();

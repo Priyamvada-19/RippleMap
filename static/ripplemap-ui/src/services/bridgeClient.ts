@@ -6,7 +6,10 @@ import type {
   ImpactAnalysis,
   IntegrationStatus,
   IssueSummaryItem,
+  SavedWhatIfScenario,
   SettingsConfig,
+  WhatIfScenarioInput,
+  WhatIfSimulationResult,
 } from '../types';
 
 export interface ForgeContextInfo {
@@ -146,6 +149,31 @@ export async function refreshLiveIntegrationsHealth(): Promise<IntegrationStatus
 
 export async function clearLiveHistoryCache(): Promise<void> {
   await callResolver<{ cleared: boolean }>('clearCache');
+}
+
+export async function runLiveWhatIfSimulation(
+  input: Partial<WhatIfScenarioInput>
+): Promise<WhatIfSimulationResult> {
+  return callResolver<WhatIfSimulationResult>('runWhatIfSimulation', input as Record<string, unknown>);
+}
+
+export async function fetchLiveSavedScenarios(): Promise<SavedWhatIfScenario[]> {
+  return callResolver<SavedWhatIfScenario[]>('getSavedScenarios');
+}
+
+export async function saveLiveWhatIfScenario(
+  scenario: SavedWhatIfScenario
+): Promise<SavedWhatIfScenario[]> {
+  return callResolver<SavedWhatIfScenario[]>(
+    'saveWhatIfScenario',
+    scenario as unknown as Record<string, unknown>
+  );
+}
+
+export async function deleteLiveWhatIfScenario(
+  scenarioId: string
+): Promise<SavedWhatIfScenario[]> {
+  return callResolver<SavedWhatIfScenario[]>('deleteWhatIfScenario', { scenarioId });
 }
 
 export function openAtlassianUrl(url?: string, fallbackIssueKey?: string): void {

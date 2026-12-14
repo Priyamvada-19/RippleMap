@@ -399,6 +399,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
             const isHighlighted =
               !connectedToSelection ||
               (connectedToSelection.has(edge.source) && connectedToSelection.has(edge.target));
+            const isHypothetical = Boolean(edge.isHypothetical);
             const isInferred = !edge.verified || edge.tier === 'inferred';
             const midX = (p1.x + p2.x) / 2;
             const midY = (p1.y + p2.y) / 2;
@@ -411,14 +412,16 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                   x2={p2.x}
                   y2={p2.y}
                   stroke={
-                    isInferred
-                      ? '#E2A83B'
-                      : edge.relationship === 'BLOCKS' || edge.relationship === 'IS_BLOCKED_BY'
-                        ? '#E34935'
-                        : '#738496'
+                    isHypothetical
+                      ? '#C084FC'
+                      : isInferred
+                        ? '#E2A83B'
+                        : edge.relationship === 'BLOCKS' || edge.relationship === 'IS_BLOCKED_BY'
+                          ? '#E34935'
+                          : '#738496'
                   }
                   strokeWidth={edge.relationship === 'BLOCKS' ? 2.1 : 1.4}
-                  strokeDasharray={isInferred ? '6 4' : undefined}
+                  strokeDasharray={isHypothetical ? '4 3' : isInferred ? '6 4' : undefined}
                   markerEnd={isInferred ? 'url(#rm-arrow-inferred)' : 'url(#rm-arrow-verified)'}
                 />
                 <rect
@@ -497,8 +500,18 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                   width={w}
                   height={h}
                   rx={rx}
-                  fill={palette.fill}
-                  stroke={isSelected ? '#FFFFFF' : isRoot ? '#579DFF' : palette.stroke}
+                  fill={node.simulationStatus === 'hypothetical' ? '#24183A' : palette.fill}
+                  stroke={
+                    isSelected
+                      ? '#FFFFFF'
+                      : node.simulationStatus === 'hypothetical'
+                        ? '#C084FC'
+                        : node.simulationStatus === 'elevated' || node.simulationStatus === 'newly_exposed'
+                          ? '#F5CD47'
+                          : isRoot
+                            ? '#579DFF'
+                            : palette.stroke
+                  }
                   strokeWidth={isSelected ? 2.2 : isRoot ? 2 : 1.3}
                   strokeDasharray={!node.verified ? '5 3' : undefined}
                 />
@@ -513,13 +526,19 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                 <text
                   x={11}
                   y={16}
-                  fill="#9FADBC"
+                  fill={node.simulationStatus === 'hypothetical' ? '#E9D5FF' : '#9FADBC'}
                   fontSize="9"
                   fontWeight="700"
                   fontFamily="monospace"
                 >
                   {palette.badge}
-                  {!node.verified ? ' · INFERRED' : ''}
+                  {node.simulationStatus === 'hypothetical'
+                    ? ' · HYPOTHETICAL'
+                    : !node.verified
+                      ? ' · INFERRED'
+                      : node.simulationStatus === 'elevated'
+                        ? ' · ELEVATED'
+                        : ''}
                 </text>
                 <text
                   x={w - 9}
@@ -560,6 +579,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
       <div className="rm-graph-legend">
         <span>━━ Solid: Verified source link</span>
         <span style={{ color: '#F5CD47' }}>┅┅ Dashed: Inferred (unverified)</span>
+        <span style={{ color: '#E9D5FF' }}>┅┅ Violet: Hypothetical assumption</span>
         <span style={{ color: '#FF9C93' }}>● Red accent: Blocking / Critical</span>
         <span>Drag nodes · Click to inspect</span>
       </div>

@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Activity,
+  FlaskConical,
   LayoutDashboard,
   Network,
   Plug,
@@ -22,6 +23,7 @@ interface SidebarNavProps {
 const PRIMARY_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNode }> = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={16} /> },
   { id: 'explorer', label: 'Impact Explorer', icon: <Network size={16} /> },
+  { id: 'simulator', label: 'What-if Simulator', icon: <FlaskConical size={16} /> },
   { id: 'risk', label: 'Risk & Dependencies', icon: <ShieldAlert size={16} /> },
   { id: 'activity', label: 'Activity', icon: <Activity size={16} /> },
   { id: 'integrations', label: 'Integrations', icon: <Plug size={16} /> },

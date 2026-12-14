@@ -56,6 +56,7 @@ export interface Evidence {
   url?: string;
   verified: boolean;
   timestamp?: string;
+  isHypothetical?: boolean;
 }
 
 export interface ImpactNode {
@@ -79,6 +80,7 @@ export interface ImpactNode {
   relationshipToRoot: string;
   evidenceIds: string[];
   updatedAt?: string;
+  simulationStatus?: 'unchanged' | 'elevated' | 'newly_exposed' | 'hypothetical';
 }
 
 export interface ImpactEdge {
@@ -91,6 +93,7 @@ export interface ImpactEdge {
   sourceSystem: SourceSystem;
   verified: boolean;
   evidenceId?: string;
+  isHypothetical?: boolean;
 }
 
 export interface RiskFactor {
@@ -369,4 +372,107 @@ export interface TeamworkGraphContext {
     url?: string;
     authorName?: string;
   }>;
+}
+
+export type WhatIfStartingPointType = 'issue' | 'project' | 'component' | 'dependency';
+
+export type WhatIfChangeType =
+  | 'authentication_change'
+  | 'api_modification'
+  | 'database_schema_change'
+  | 'service_replacement'
+  | 'dependency_upgrade'
+  | 'configuration_change';
+
+export type WhatIfChangeScope = 'isolated' | 'cross_component' | 'cross_project' | 'org_wide';
+
+export interface WhatIfScenarioInput {
+  scenarioId?: string;
+  name: string;
+  startingPointType: WhatIfStartingPointType;
+  issueKey: string;
+  projectKey?: string;
+  componentName?: string;
+  dependencyKey?: string;
+  changeDescription: string;
+  affectedComponent: string;
+  changeType: WhatIfChangeType;
+  changeScope: WhatIfChangeScope;
+  estimatedSeverity: RiskLevel;
+  proposedRelease: string;
+}
+
+export interface WhatIfFactorDelta {
+  factorId: string;
+  factorName: string;
+  weight: number;
+  baselineRawScore: number;
+  simulatedRawScore: number;
+  rawDelta: number;
+  baselineWeighted: number;
+  simulatedWeighted: number;
+  weightedDelta: number;
+  changed: boolean;
+  reason: string;
+}
+
+export interface WhatIfEntityImpact {
+  nodeId: string;
+  key: string;
+  label: string;
+  entityType: EntityType;
+  classification: 'verified' | 'inferred' | 'hypothetical';
+  baselineRiskScore: number | null;
+  simulatedRiskScore: number;
+  riskLevel: RiskLevel;
+  status: 'newly_affected' | 'elevated_risk' | 'requires_review' | 'unchanged' | 'hypothetical';
+  reason: string;
+}
+
+export interface WhatIfComparison {
+  baselineScore: number;
+  baselineRiskLevel: RiskLevel;
+  baselineConfidenceScore: number;
+  baselineConfidenceLevel: ConfidenceLevel;
+  simulatedScore: number;
+  simulatedRiskLevel: RiskLevel;
+  simulatedConfidenceScore: number;
+  simulatedConfidenceLevel: ConfidenceLevel;
+  riskDelta: number;
+  confidenceDelta: number;
+  factorDeltas: WhatIfFactorDelta[];
+  newlyAffectedEntities: WhatIfEntityImpact[];
+  dependenciesRequiringReview: WhatIfEntityImpact[];
+  missingInformation: string[];
+  assumptions: string[];
+}
+
+export interface WhatIfSimulationResult {
+  simulationId: string;
+  simulatedAt: string;
+  mode: 'live' | 'demo';
+  isSimulation: true;
+  notice: string;
+  scenario: WhatIfScenarioInput;
+  baselineAnalysis: ImpactAnalysis;
+  simulatedAnalysis: ImpactAnalysis;
+  comparison: WhatIfComparison;
+}
+
+export interface SavedWhatIfScenario {
+  scenarioId: string;
+  name: string;
+  savedAt: string;
+  mode: 'live' | 'demo';
+  scenario: WhatIfScenarioInput;
+  summary: {
+    issueKey: string;
+    baselineScore: number;
+    simulatedScore: number;
+    riskDelta: number;
+    simulatedRiskLevel: RiskLevel;
+    confidenceLevel: ConfidenceLevel;
+    affectedTeamsCount: number;
+    newlyAffectedCount: number;
+  };
 }

@@ -320,10 +320,17 @@ a:hover {
   gap: 14px;
 }
 
-/* Impact Explorer 3-Column Workbench */
+/* Impact Explorer & Simulator 3-Column Workbenches */
 .rm-explorer-layout {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr) 360px;
+  gap: 14px;
+  align-items: start;
+}
+
+.rm-simulator-layout {
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr) 390px;
   gap: 14px;
   align-items: start;
 }
@@ -456,6 +463,12 @@ a:hover {
   color: var(--rm-primary);
   background: var(--rm-primary-soft);
   border-color: var(--rm-primary-border);
+}
+
+.rm-badge-hypothetical {
+  color: #6B21A8;
+  background: #F3E8FF;
+  border-color: #D8B4FE;
 }
 
 /* Tables & Lists */
@@ -768,8 +781,9 @@ a:hover {
 
 /* Responsive */
 @media (max-width: 1240px) {
-  .rm-explorer-layout {
-    grid-template-columns: 250px minmax(0, 1fr);
+  .rm-explorer-layout,
+  .rm-simulator-layout {
+    grid-template-columns: 260px minmax(0, 1fr);
   }
 }
 
@@ -808,7 +822,8 @@ a:hover {
   }
   .rm-grid-2,
   .rm-grid-3,
-  .rm-explorer-layout {
+  .rm-explorer-layout,
+  .rm-simulator-layout {
     grid-template-columns: 1fr;
   }
   .rm-panel-scroll {
