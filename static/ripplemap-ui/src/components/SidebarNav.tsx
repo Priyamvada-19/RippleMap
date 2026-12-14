@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Activity,
+  FileCheck2,
   FlaskConical,
   LayoutDashboard,
   Network,
@@ -19,12 +20,14 @@ interface SidebarNavProps {
   workspaceLabel: string;
   userLabel?: string;
   changeWatchUnreadCount?: number;
+  passportAttentionCount?: number;
   onToggleMode: () => void;
 }
 
 const PRIMARY_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNode }> = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={16} /> },
   { id: 'explorer', label: 'Impact Explorer', icon: <Network size={16} /> },
+  { id: 'passports', label: 'Change Review Passports', icon: <FileCheck2 size={16} /> },
   { id: 'simulator', label: 'What-if Simulator', icon: <FlaskConical size={16} /> },
   { id: 'change-watch', label: 'Change Watch', icon: <Radar size={16} /> },
   { id: 'risk', label: 'Risk & Dependencies', icon: <ShieldAlert size={16} /> },
@@ -39,6 +42,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   workspaceLabel,
   userLabel,
   changeWatchUnreadCount = 0,
+  passportAttentionCount = 0,
   onToggleMode,
 }) => {
   return (
@@ -77,6 +81,15 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                 title={`${changeWatchUnreadCount} unread Change Watch alert(s)`}
               >
                 {changeWatchUnreadCount}
+              </span>
+            )}
+            {item.id === 'passports' && passportAttentionCount > 0 && (
+              <span
+                className="rm-badge rm-badge-high"
+                style={{ padding: '0 6px', fontSize: 10.5, lineHeight: '16px' }}
+                title={`${passportAttentionCount} passport(s) awaiting review or reassessment`}
+              >
+                {passportAttentionCount}
               </span>
             )}
           </button>

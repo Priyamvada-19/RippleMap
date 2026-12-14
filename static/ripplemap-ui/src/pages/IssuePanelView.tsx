@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExternalLink, PlusCircle, RefreshCw } from 'lucide-react';
+import { ExternalLink, FileCheck2, PlusCircle, RefreshCw } from 'lucide-react';
 import { RiskMeter } from '../components/RiskMeter';
 import { RiskBadge, TierBadge } from '../components/StatusBadge';
 import { openAtlassianUrl } from '../services/bridgeClient';
@@ -14,6 +14,7 @@ interface IssuePanelViewProps {
   siteUrl?: string;
   onAnalyze: (forceRefresh?: boolean) => void;
   onRequestCreateTask: (rec: RecommendedAction) => void;
+  onCreatePassport?: (issueKey: string) => Promise<void> | void;
   onToggleMode: () => void;
 }
 
@@ -26,6 +27,7 @@ export const IssuePanelView: React.FC<IssuePanelViewProps> = ({
   siteUrl,
   onAnalyze,
   onRequestCreateTask,
+  onCreatePassport,
   onToggleMode,
 }) => {
   const directDependencies = (analysis?.nodes ?? []).filter(
@@ -70,6 +72,16 @@ export const IssuePanelView: React.FC<IssuePanelViewProps> = ({
                 {isAnalyzing && <RefreshCw size={12} />}
                 {isAnalyzing ? 'Reviewing...' : 'Review downstream impact'}
               </button>
+              {onCreatePassport && analysis && (
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-sm"
+                  onClick={() => void onCreatePassport(analysis.rootIssue.key)}
+                >
+                  <FileCheck2 size={12} />
+                  Create Passport
+                </button>
+              )}
             </div>
           </div>
 

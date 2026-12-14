@@ -1,13 +1,20 @@
 import type {
   ActivityEvent,
   AnalysisHistoryItem,
+  ChangeReviewPassport,
   ChangeWatchDashboardData,
   ChangeWatchNotification,
+  ConfluencePublishPreview,
+  ConfluencePublishReadiness,
+  ConfluenceSpaceOption,
   CreateTaskInput,
   CreateTaskResult,
   ImpactAnalysis,
   IntegrationStatus,
   IssueSummaryItem,
+  PassportDashboardData,
+  PassportSourceOrigin,
+  PassportWorkflowStatus,
   SavedWhatIfScenario,
   SettingsConfig,
   WatchSubscription,
@@ -214,6 +221,119 @@ export async function refreshLiveWatchIssue(issueKey: string): Promise<ChangeWat
   return callResolver<ChangeWatchDashboardData>('refreshWatchIssue', { issueKey });
 }
 
+export async function fetchLivePassports(): Promise<PassportDashboardData> {
+  return callResolver<PassportDashboardData>('listPassports');
+}
+
+export async function fetchLivePassport(passportId: string): Promise<ChangeReviewPassport> {
+  return callResolver<ChangeReviewPassport>('getPassport', { passportId });
+}
+
+export async function createLivePassportRecord(input: {
+  sourceOrigin: PassportSourceOrigin;
+  issueKey: string;
+  title?: string;
+  changeDescription?: string;
+  initialStatus?: 'DRAFT' | 'IN_REVIEW';
+  forceRefresh?: boolean;
+  sourceChangeWatchId?: string;
+  whatIfScenario?: Partial<WhatIfScenarioInput>;
+  whatIfSimulationResult?: WhatIfSimulationResult;
+}): Promise<ChangeReviewPassport> {
+  return callResolver<ChangeReviewPassport>('createPassport', input as Record<string, unknown>);
+}
+
+export async function updateLivePassportDraftRecord(input: {
+  passportId: string;
+  title?: string;
+  changeDescription?: string;
+}): Promise<ChangeReviewPassport> {
+  return callResolver<ChangeReviewPassport>('updatePassportDraft', input);
+}
+
+export async function transitionLivePassportStatusRecord(input: {
+  passportId: string;
+  nextStatus: PassportWorkflowStatus;
+  comment?: string;
+}): Promise<ChangeReviewPassport> {
+  return callResolver<ChangeReviewPassport>('transitionPassportStatus', input);
+}
+
+export async function assignLivePassportReviewerRecord(input: {
+  passportId: string;
+  accountId: string;
+  role?: string;
+}): Promise<ChangeReviewPassport> {
+  return callResolver<ChangeReviewPassport>('assignPassportReviewer', input);
+}
+
+export async function recordLivePassportDecisionRecord(input: {
+  passportId: string;
+  reviewerAccountId?: string;
+  decision: 'approved' | 'changes_requested' | 'commented';
+  comment: string;
+  evidenceRefs?: string[];
+  outstandingConcerns?: string[];
+}): Promise<ChangeReviewPassport> {
+  return callResolver<ChangeReviewPassport>('recordPassportDecision', input);
+}
+
+export async function reopenLivePassportRecord(input: {
+  passportId: string;
+  reason: string;
+}): Promise<ChangeReviewPassport> {
+  return callResolver<ChangeReviewPassport>('reopenPassport', input);
+}
+
+export async function reassessLivePassportRecord(passportId: string): Promise<ChangeReviewPassport> {
+  return callResolver<ChangeReviewPassport>('reassessPassport', { passportId });
+}
+
+export async function attachLiveWhatIfToPassportRecord(input: {
+  passportId: string;
+  scenario?: Partial<WhatIfScenarioInput>;
+  simulationResult?: WhatIfSimulationResult;
+}): Promise<ChangeReviewPassport> {
+  return callResolver<ChangeReviewPassport>(
+    'attachWhatIfToPassport',
+    input as Record<string, unknown>
+  );
+}
+
+export async function createLivePassportTaskRecord(
+  input: CreateTaskInput & { passportId: string }
+): Promise<{ result: CreateTaskResult; passport: ChangeReviewPassport }> {
+  return callResolver<{ result: CreateTaskResult; passport: ChangeReviewPassport }>(
+    'createPassportJiraTask',
+    input as unknown as Record<string, unknown>
+  );
+}
+
+export async function fetchLiveConfluenceSpaces(): Promise<{
+  spaces: ConfluenceSpaceOption[];
+  readiness: ConfluencePublishReadiness;
+  error?: string;
+}> {
+  return callResolver('listConfluenceSpaces');
+}
+
+export async function previewLiveConfluenceExport(
+  passportId: string
+): Promise<ConfluencePublishPreview> {
+  return callResolver<ConfluencePublishPreview>('previewPassportConfluence', { passportId });
+}
+
+export async function publishLivePassportConfluence(input: {
+  passportId: string;
+  spaceId: string;
+  spaceKey?: string;
+  spaceName?: string;
+  title?: string;
+  confirmed: boolean;
+}): Promise<ChangeReviewPassport> {
+  return callResolver<ChangeReviewPassport>('publishPassportToConfluence', input);
+}
+
 export function openAtlassianUrl(url?: string, fallbackIssueKey?: string): void {
   const target = url || (fallbackIssueKey ? `/browse/${fallbackIssueKey}` : undefined);
   if (!target) return;
@@ -233,3 +353,4 @@ export function openAtlassianUrl(url?: string, fallbackIssueKey?: string): void 
     window.open(target, '_blank', 'noopener,noreferrer');
   }
 }
+

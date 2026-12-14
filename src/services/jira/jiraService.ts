@@ -378,3 +378,65 @@ export async function createJiraTask(input: CreateTaskInput): Promise<CreateTask
 export function extractIssueDescription(issue: JiraIssueRaw): string {
   return extractPlainTextFromAdf(issue.fields.description);
 }
+
+export interface JiraVerifiedUser {
+  accountId: string;
+  displayName: string;
+  verifiedIdentity: boolean;
+  identityNote?: string;
+}
+
+export async function fetchAuthenticatedUser(): Promise<JiraVerifiedUser | null> {
+  try {
+    const res = await api.asUser().requestJira(route`/rest/api/3/myself`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { accountId?: string; displayName?: string };
+    if (!data.accountId) return null;
+    return {
+      accountId: sanitizeText(data.accountId, 120),
+      displayName: sanitizeText(data.displayName || data.accountId, 120) || data.accountId,
+      verifiedIdentity: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchJiraUserByAccountId(accountId: string): Promise<JiraVerifiedUser> {
+  const cleanId = sanitizeText(accountId, 120);
+  if (!cleanId) {
+    return {
+      accountId: '',
+      displayName: 'Unverified user',
+      verifiedIdentity: false,
+      identityNote: 'Missing Atlassian accountId.',
+    };
+  }
+  try {
+    const res = await api.asUser().requestJira(
+      route`/rest/api/3/user?accountId=${cleanId}`
+    );
+    if (!res.ok) {
+      return {
+        accountId: cleanId,
+        displayName: cleanId,
+        verifiedIdentity: false,
+        identityNote: `Jira user lookup returned HTTP ${res.status}; display name could not be verified.`,
+      };
+    }
+    const data = (await res.json()) as { accountId?: string; displayName?: string };
+    return {
+      accountId: sanitizeText(data.accountId || cleanId, 120),
+      displayName: sanitizeText(data.displayName || cleanId, 120) || cleanId,
+      verifiedIdentity: true,
+    };
+  } catch (err) {
+    return {
+      accountId: cleanId,
+      displayName: cleanId,
+      verifiedIdentity: false,
+      identityNote: safeErrorMessage(err, 'Jira user lookup unavailable.'),
+    };
+  }
+}
+

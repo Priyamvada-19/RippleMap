@@ -2,13 +2,20 @@ import Resolver from '@forge/resolver';
 import type {
   ActivityEvent,
   AnalysisHistoryItem,
+  ChangeReviewPassport,
   ChangeWatchDashboardData,
   ChangeWatchNotification,
+  ConfluencePublishPreview,
+  ConfluencePublishReadiness,
+  ConfluenceSpaceOption,
   CreateTaskInput,
   CreateTaskResult,
   ImpactAnalysis,
   IntegrationStatus,
   IssueSummaryItem,
+  PassportDashboardData,
+  PassportSourceOrigin,
+  PassportWorkflowStatus,
   SavedWhatIfScenario,
   SettingsConfig,
   WatchSubscription,
@@ -21,6 +28,22 @@ import {
   runLiveWatchReassessmentNow,
   setNotificationReviewStatus,
 } from '../services/change-watch/changeWatchService';
+import {
+  assignLivePassportReviewer,
+  attachLiveWhatIfToPassport,
+  createLivePassport,
+  createLivePassportJiraTask,
+  getUserPassport,
+  listLiveConfluenceSpaces,
+  listUserPassports,
+  previewLivePassportConfluence,
+  publishLivePassportToConfluence,
+  reassessLivePassport,
+  recordLivePassportDecision,
+  reopenLivePassport,
+  transitionLivePassportStatus,
+  updateLivePassportDraft,
+} from '../services/passport/passportService';
 import {
   createWatchSubscription,
   removeWatchSubscription,
@@ -522,5 +545,401 @@ resolver.define('refreshWatchIssue', async (req) => {
   );
 });
 
+// ============================================================
+// Change Review Passport Resolvers
+// ============================================================
+
+export async function handleListPassports(
+  context?: WatchResolverContext
+): Promise<ResolverResponse<PassportDashboardData>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    const data = await listUserPassports(context?.cloudId || context?.installContext, accountId);
+    return ok(data);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to list Change Review Passports.'));
+  }
+}
+
+export async function handleGetPassport(
+  payload: { passportId?: string },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeReviewPassport>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    const data = await getUserPassport(
+      context?.cloudId || context?.installContext,
+      accountId,
+      sanitizeText(payload?.passportId, 120)
+    );
+    return ok(data);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to load Change Review Passport.'));
+  }
+}
+
+export async function handleCreatePassport(
+  payload: {
+    sourceOrigin?: PassportSourceOrigin;
+    issueKey?: string;
+    title?: string;
+    changeDescription?: string;
+    initialStatus?: 'DRAFT' | 'IN_REVIEW';
+    forceRefresh?: boolean;
+    sourceChangeWatchId?: string;
+    whatIfScenario?: Partial<WhatIfScenarioInput>;
+    whatIfSimulationResult?: WhatIfSimulationResult;
+  },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeReviewPassport>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    const created = await createLivePassport(
+      {
+        sourceOrigin: payload?.sourceOrigin || 'impact_analysis',
+        issueKey: sanitizeText(payload?.issueKey, 40),
+        title: payload?.title,
+        changeDescription: payload?.changeDescription,
+        initialStatus: payload?.initialStatus,
+        forceRefresh: Boolean(payload?.forceRefresh),
+        sourceChangeWatchId: payload?.sourceChangeWatchId,
+        whatIfScenario: payload?.whatIfScenario,
+        whatIfSimulationResult: payload?.whatIfSimulationResult,
+      },
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(created);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to create Change Review Passport.'));
+  }
+}
+
+export async function handleUpdatePassportDraft(
+  payload: { passportId?: string; title?: string; changeDescription?: string },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeReviewPassport>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    const updated = await updateLivePassportDraft(
+      sanitizeText(payload?.passportId, 120),
+      { title: payload?.title, changeDescription: payload?.changeDescription },
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(updated);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to update passport summary.'));
+  }
+}
+
+export async function handleTransitionPassportStatus(
+  payload: { passportId?: string; nextStatus?: PassportWorkflowStatus; comment?: string },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeReviewPassport>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    if (!payload?.nextStatus) {
+      return fail('Target workflow status is required.');
+    }
+    const updated = await transitionLivePassportStatus(
+      sanitizeText(payload?.passportId, 120),
+      payload.nextStatus,
+      payload?.comment,
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(updated);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to transition passport status.'));
+  }
+}
+
+export async function handleAssignPassportReviewer(
+  payload: { passportId?: string; accountId?: string; role?: string },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeReviewPassport>> {
+  try {
+    const actorAccountId = resolveAccountOrFail(context);
+    const updated = await assignLivePassportReviewer(
+      sanitizeText(payload?.passportId, 120),
+      { accountId: sanitizeText(payload?.accountId, 120), role: payload?.role },
+      context?.cloudId || context?.installContext,
+      actorAccountId
+    );
+    return ok(updated);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to assign reviewer.'));
+  }
+}
+
+export async function handleRecordPassportDecision(
+  payload: {
+    passportId?: string;
+    reviewerAccountId?: string;
+    decision?: 'approved' | 'changes_requested' | 'commented';
+    comment?: string;
+    evidenceRefs?: string[];
+    outstandingConcerns?: string[];
+  },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeReviewPassport>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    if (!payload?.decision) {
+      return fail('Decision type is required.');
+    }
+    const updated = await recordLivePassportDecision(
+      sanitizeText(payload?.passportId, 120),
+      {
+        reviewerAccountId: payload?.reviewerAccountId,
+        decision: payload.decision,
+        comment: payload?.comment || '',
+        evidenceRefs: payload?.evidenceRefs,
+        outstandingConcerns: payload?.outstandingConcerns,
+      },
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(updated);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to record review decision.'));
+  }
+}
+
+export async function handleReopenPassport(
+  payload: { passportId?: string; reason?: string },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeReviewPassport>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    const updated = await reopenLivePassport(
+      sanitizeText(payload?.passportId, 120),
+      payload?.reason || '',
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(updated);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to reopen passport.'));
+  }
+}
+
+export async function handleReassessPassport(
+  payload: { passportId?: string },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeReviewPassport>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    const updated = await reassessLivePassport(
+      sanitizeText(payload?.passportId, 120),
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(updated);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to reassess passport.'));
+  }
+}
+
+export async function handleAttachWhatIfToPassport(
+  payload: {
+    passportId?: string;
+    scenario?: Partial<WhatIfScenarioInput>;
+    simulationResult?: WhatIfSimulationResult;
+  },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeReviewPassport>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    const updated = await attachLiveWhatIfToPassport(
+      sanitizeText(payload?.passportId, 120),
+      {
+        scenario: payload?.scenario,
+        simulationResult: payload?.simulationResult,
+      },
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(updated);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to attach What-if scenario.'));
+  }
+}
+
+export async function handleCreatePassportJiraTask(
+  payload: Partial<CreateTaskInput> & { passportId?: string },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<{ result: CreateTaskResult; passport: ChangeReviewPassport }>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    const created = await createLivePassportJiraTask(
+      sanitizeText(payload?.passportId, 120),
+      payload,
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(created);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to create Jira task for passport.'));
+  }
+}
+
+export async function handleListConfluenceSpaces(): Promise<
+  ResolverResponse<{
+    spaces: ConfluenceSpaceOption[];
+    readiness: ConfluencePublishReadiness;
+    error?: string;
+  }>
+> {
+  try {
+    const res = await listLiveConfluenceSpaces();
+    return ok(res);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to list Confluence spaces.'));
+  }
+}
+
+export async function handlePreviewPassportConfluence(
+  payload: { passportId?: string },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ConfluencePublishPreview>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    const preview = await previewLivePassportConfluence(
+      sanitizeText(payload?.passportId, 120),
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(preview);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to generate Confluence preview.'));
+  }
+}
+
+export async function handlePublishPassportToConfluence(
+  payload: {
+    passportId?: string;
+    spaceId?: string;
+    spaceKey?: string;
+    spaceName?: string;
+    title?: string;
+    confirmed?: boolean;
+  },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeReviewPassport>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    const updated = await publishLivePassportToConfluence(
+      sanitizeText(payload?.passportId, 120),
+      {
+        spaceId: sanitizeText(payload?.spaceId, 40),
+        spaceKey: payload?.spaceKey,
+        spaceName: payload?.spaceName,
+        title: payload?.title,
+        confirmed: payload?.confirmed === true,
+      },
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(updated);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to publish passport to Confluence.'));
+  }
+}
+
+resolver.define('listPassports', async (req) => {
+  return handleListPassports(req.context as WatchResolverContext);
+});
+
+resolver.define('getPassport', async (req) => {
+  return handleGetPassport(
+    (req.payload ?? {}) as { passportId?: string },
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('createPassport', async (req) => {
+  return handleCreatePassport(
+    (req.payload ?? {}) as Parameters<typeof handleCreatePassport>[0],
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('updatePassportDraft', async (req) => {
+  return handleUpdatePassportDraft(
+    (req.payload ?? {}) as { passportId?: string; title?: string; changeDescription?: string },
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('transitionPassportStatus', async (req) => {
+  return handleTransitionPassportStatus(
+    (req.payload ?? {}) as { passportId?: string; nextStatus?: PassportWorkflowStatus; comment?: string },
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('assignPassportReviewer', async (req) => {
+  return handleAssignPassportReviewer(
+    (req.payload ?? {}) as { passportId?: string; accountId?: string; role?: string },
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('recordPassportDecision', async (req) => {
+  return handleRecordPassportDecision(
+    (req.payload ?? {}) as Parameters<typeof handleRecordPassportDecision>[0],
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('reopenPassport', async (req) => {
+  return handleReopenPassport(
+    (req.payload ?? {}) as { passportId?: string; reason?: string },
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('reassessPassport', async (req) => {
+  return handleReassessPassport(
+    (req.payload ?? {}) as { passportId?: string },
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('attachWhatIfToPassport', async (req) => {
+  return handleAttachWhatIfToPassport(
+    (req.payload ?? {}) as Parameters<typeof handleAttachWhatIfToPassport>[0],
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('createPassportJiraTask', async (req) => {
+  return handleCreatePassportJiraTask(
+    (req.payload ?? {}) as Partial<CreateTaskInput> & { passportId?: string },
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('listConfluenceSpaces', async () => {
+  return handleListConfluenceSpaces();
+});
+
+resolver.define('previewPassportConfluence', async (req) => {
+  return handlePreviewPassportConfluence(
+    (req.payload ?? {}) as { passportId?: string },
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('publishPassportToConfluence', async (req) => {
+  return handlePublishPassportToConfluence(
+    (req.payload ?? {}) as Parameters<typeof handlePublishPassportToConfluence>[0],
+    req.context as WatchResolverContext
+  );
+});
+
 export const resolverHandler = resolver.getDefinitions();
+
 

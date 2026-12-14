@@ -1,6 +1,7 @@
 import type {
   ActivityEvent,
   AnalysisHistoryItem,
+  ChangeReviewPassport,
   ChangeWatchNotification,
   ChangeWatchRecord,
   ImpactAnalysis,
@@ -382,4 +383,42 @@ export async function saveTenantCachedAnalysis(
   if (analysis.mode === 'demo') return;
   await kvSet(cwKey(cloudId, `analysis:${analysis.rootIssue.key.toUpperCase()}`), analysis);
 }
+
+// ============================================================
+// Change Review Passport — Tenant-Scoped Persistence
+// ============================================================
+
+const MAX_TENANT_PASSPORTS = 60;
+
+function passportKey(cloudId: string | undefined): string {
+  return `ripplemap:passports:${normalizeTenantId(cloudId)}`;
+}
+
+export async function getTenantPassports(cloudId?: string): Promise<ChangeReviewPassport[]> {
+  return (await kvGet<ChangeReviewPassport[]>(passportKey(cloudId))) ?? [];
+}
+
+export async function saveTenantPassports(
+  cloudId: string | undefined,
+  passports: ChangeReviewPassport[]
+): Promise<ChangeReviewPassport[]> {
+  const liveOnly = passports.filter((p) => p.mode !== 'demo').slice(0, MAX_TENANT_PASSPORTS);
+  await kvSet(passportKey(cloudId), liveOnly);
+  return liveOnly;
+}
+
+export async function upsertTenantPassport(
+  cloudId: string | undefined,
+  passport: ChangeReviewPassport
+): Promise<ChangeReviewPassport[]> {
+  if (passport.mode === 'demo') {
+    throw new Error('Demo passports cannot be persisted into live Forge storage.');
+  }
+  const existing = await getTenantPassports(cloudId);
+  const filtered = existing.filter((p) => p.passportId !== passport.passportId);
+  const next = [passport, ...filtered].slice(0, MAX_TENANT_PASSPORTS);
+  await kvSet(passportKey(cloudId), next);
+  return next;
+}
+
 

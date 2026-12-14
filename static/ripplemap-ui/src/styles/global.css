@@ -844,3 +844,116 @@ a:hover {
     align-items: flex-start;
   }
 }
+
+/* Change Review Passport 3-column workbench */
+.rm-passport-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr) 310px;
+  gap: 14px;
+  align-items: start;
+}
+
+.rm-passport-sticky {
+  position: sticky;
+  top: 76px;
+}
+
+.rm-passport-section-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rm-passport-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: var(--rm-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--rm-text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.rm-passport-nav-btn:hover {
+  background: var(--rm-surface-subtle);
+  color: var(--rm-text);
+}
+
+.rm-passport-nav-btn.active {
+  background: var(--rm-primary-soft);
+  border-color: var(--rm-primary-border);
+  color: var(--rm-primary-hover);
+  font-weight: 600;
+}
+
+.rm-passport-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rm-passport-section {
+  background: var(--rm-surface);
+  border: 1px solid var(--rm-border);
+  border-radius: var(--rm-radius-md);
+  padding: 16px 18px;
+  box-shadow: var(--rm-shadow-xs);
+}
+
+@media (max-width: 1240px) {
+  .rm-passport-layout {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+  .rm-passport-right-col {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 960px) {
+  .rm-passport-layout {
+    grid-template-columns: 1fr;
+  }
+  .rm-passport-sticky {
+    position: static;
+  }
+}
+
+@media print {
+  .rm-sidebar,
+  .rm-topbar,
+  .rm-demo-banner,
+  .rm-walkthrough,
+  .rm-toast-stack,
+  .rm-no-print {
+    display: none !important;
+  }
+  .rm-shell,
+  .rm-main,
+  .rm-content {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #FFFFFF !important;
+  }
+  .rm-passport-layout {
+    display: block !important;
+  }
+  .rm-passport-left-col,
+  .rm-passport-right-col {
+    display: none !important;
+  }
+  .rm-passport-section,
+  .rm-card {
+    box-shadow: none !important;
+    break-inside: avoid;
+    margin-bottom: 12px !important;
+  }
+}
+

@@ -42,6 +42,7 @@ import {
   listUserWatches,
   touchMatchedWatches,
 } from './watchService';
+import { syncPassportsWithChangeWatchEvent } from '../passport/passportService';
 
 export interface ProcessTriggerResult {
   status:
@@ -295,6 +296,11 @@ export async function processJiraTriggerEvent(
 
       await upsertTenantChangeRecord(tenant, completedRecord);
       await saveTenantCachedAnalysis(tenant, newAnalysis);
+      try {
+        await syncPassportsWithChangeWatchEvent(tenant, completedRecord);
+      } catch {
+        // Passport reassessment sync should never abort Change Watch trigger processing
+      }
       await touchMatchedWatches(
         tenant,
         watches.map((w) => w.watchId),
@@ -568,6 +574,11 @@ export async function runLiveWatchReassessmentNow(
   };
 
   await upsertTenantChangeRecord(tenant, changeRecord);
+  try {
+    await syncPassportsWithChangeWatchEvent(tenant, changeRecord);
+  } catch {
+    // Best-effort sync with existing Change Review Passports
+  }
   await touchMatchedWatches(
     tenant,
     ownerWatches.map((w) => w.watchId),

@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
+  FileCheck2,
   FlaskConical,
   GitCompare,
   Info,
@@ -71,6 +72,7 @@ interface WhatIfSimulatorPageProps {
   onSaveScenario: (record: SavedWhatIfScenario) => Promise<void>;
   onDeleteScenario: (scenarioId: string) => Promise<void>;
   onRequestCreateTask: (rec: RecommendedAction) => void;
+  onCreatePassportFromSimulation?: (simResult: WhatIfSimulationResult) => void;
   onLoadPay104Demo: () => void;
 }
 
@@ -124,6 +126,7 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
   onSaveScenario,
   onDeleteScenario,
   onRequestCreateTask,
+  onCreatePassportFromSimulation,
   onLoadPay104Demo,
 }) => {
   const effectiveBaseline = simResult?.baselineAnalysis ?? baselineAnalysis;
@@ -960,6 +963,16 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
                 <GitCompare size={12} />
                 Compare scenarios ({savedScenarios.length})
               </button>
+              {onCreatePassportFromSimulation && simResult && (
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-sm"
+                  onClick={() => onCreatePassportFromSimulation(simResult)}
+                >
+                  <FileCheck2 size={12} />
+                  Create Change Review Passport
+                </button>
+              )}
             </div>
           </form>
         </section>

@@ -62,6 +62,7 @@ interface ChangeWatchPageProps {
     changeSummary: string;
     observedRiskText: string;
   }) => void;
+  onCreatePassportFromChangeWatch?: (change: ChangeWatchRecord) => void;
   onTriggerDemoEvent?: (preset: DemoChangeEventPreset) => void;
 }
 
@@ -182,6 +183,7 @@ export const ChangeWatchPage: React.FC<ChangeWatchPageProps> = ({
   onRecheckIssueNow,
   onOpenImpactAnalysis,
   onExploreInWhatIf,
+  onCreatePassportFromChangeWatch,
   onTriggerDemoEvent,
 }) => {
   const [activeSection, setActiveSection] = useState<ActiveSection>('attention');
@@ -829,6 +831,15 @@ export const ChangeWatchPage: React.FC<ChangeWatchPageProps> = ({
                               >
                                 What-if
                               </button>
+                              {onCreatePassportFromChangeWatch && (
+                                <button
+                                  type="button"
+                                  className="rm-btn rm-btn-sm"
+                                  onClick={() => onCreatePassportFromChangeWatch(change)}
+                                >
+                                  Passport
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

@@ -14,6 +14,7 @@ import {
   DEMO_HISTORY,
   DEMO_INTEGRATIONS,
   DEMO_ISSUES,
+  DEMO_PASSPORTS_INITIAL,
   DEMO_SAVED_SCENARIOS,
   DEMO_WHATIF_DEFAULT_SCENARIO,
 } from './demo/sampleOrg';
@@ -21,29 +22,43 @@ import { ActivityPage } from './features/activity/ActivityPage';
 import { ChangeWatchPage } from './features/change-watch/ChangeWatchPage';
 import { OverviewPage } from './features/dashboard/OverviewPage';
 import { ImpactExplorerPage } from './features/impact-explorer/ImpactExplorerPage';
+import { ChangeReviewPassportsPage } from './features/passports/ChangeReviewPassportsPage';
 import { RiskAnalysisPage } from './features/risk-analysis/RiskAnalysisPage';
 import { WhatIfSimulatorPage } from './features/what-if/WhatIfSimulatorPage';
 import { IntegrationsPage } from './pages/IntegrationsPage';
 import { IssuePanelView } from './pages/IssuePanelView';
 import { SettingsPage } from './pages/SettingsPage';
 import {
+  assignLivePassportReviewerRecord,
+  attachLiveWhatIfToPassportRecord,
   clearLiveHistoryCache,
   createLiveJiraTask,
+  createLivePassportRecord,
+  createLivePassportTaskRecord,
   createLiveWatch,
   deleteLiveWhatIfScenario,
   detectForgeContext,
   fetchDashboardBootstrap,
   fetchLiveChangeWatchData,
+  fetchLiveConfluenceSpaces,
+  fetchLivePassports,
   fetchLiveSavedScenarios,
   markLiveWatchNotification,
+  previewLiveConfluenceExport,
+  publishLivePassportConfluence,
+  reassessLivePassportRecord,
+  recordLivePassportDecisionRecord,
   refreshLiveIntegrationsHealth,
   refreshLiveWatchIssue,
   removeLiveWatch,
+  reopenLivePassportRecord,
   runLiveImpactAnalysis,
   runLiveWhatIfSimulation,
   saveLiveSettings,
   saveLiveWhatIfScenario,
   toggleLiveWatch,
+  transitionLivePassportStatusRecord,
+  updateLivePassportDraftRecord,
   type ForgeContextInfo,
 } from './services/bridgeClient';
 import {
@@ -51,16 +66,34 @@ import {
   createDemoWatchSubscription,
   type DemoChangeEventPreset,
 } from './services/changeWatchClient';
+import {
+  assignDemoPassportReviewer,
+  attachDemoWhatIfToPassport,
+  buildDemoPassportDashboard,
+  createDemoPassport,
+  DEMO_CONFLUENCE_SPACES,
+  previewDemoPassportConfluence,
+  reassessDemoPassport,
+  recordDemoPassportDecision,
+  reopenDemoPassport,
+  syncDemoPassportsWithChangeWatch,
+  transitionDemoPassportStatus,
+  updateDemoPassportDraft,
+} from './services/passportClient';
 import { runDemoWhatIfSimulation } from './services/whatIfSimulatorClient';
 import type {
   ActivityEvent,
   AnalysisHistoryItem,
+  ChangeReviewPassport,
   ChangeWatchDashboardData,
   CreateTaskInput,
   DashboardPage,
   ImpactAnalysis,
   IntegrationStatus,
   IssueSummaryItem,
+  PassportDashboardData,
+  PassportSourceOrigin,
+  PassportWorkflowStatus,
   RecommendedAction,
   SavedWhatIfScenario,
   SettingsConfig,
@@ -106,6 +139,20 @@ export const App: React.FC = () => {
   });
   const [cwLoading, setCwLoading] = useState(false);
   const [cwError, setCwError] = useState<string | null>(null);
+  const [livePassportsData, setLivePassportsData] = useState<PassportDashboardData>({
+    passports: [],
+    metrics: {
+      totalPassports: 0,
+      draftReviews: 0,
+      inReviewCount: 0,
+      approvedReviews: 0,
+      verifiedReviews: 0,
+      changesRequestedCount: 0,
+      requiringReassessment: 0,
+    },
+  });
+  const [passportsLoading, setPassportsLoading] = useState(false);
+  const [passportsError, setPassportsError] = useState<string | null>(null);
 
   // Demo state (isolated in-memory simulation)
   const [demoSelectedKey, setDemoSelectedKey] = useState<string>('PAY-104');
@@ -125,6 +172,16 @@ export const App: React.FC = () => {
   const [demoChangeWatch, setDemoChangeWatch] = useState<ChangeWatchDashboardData>(
     DEMO_CHANGE_WATCH_INITIAL
   );
+  const [demoPassports, setDemoPassports] =
+    useState<ChangeReviewPassport[]>(DEMO_PASSPORTS_INITIAL);
+  const [selectedPassportId, setSelectedPassportId] = useState<string | null>(null);
+  const [pendingPassportDraft, setPendingPassportDraft] = useState<{
+    sourceOrigin: PassportSourceOrigin;
+    issueKey: string;
+    sourceChangeWatchId?: string;
+    whatIfSimulationResult?: WhatIfSimulationResult;
+    nonce: number;
+  } | null>(null);
   const [simChangeWatchAnchor, setSimChangeWatchAnchor] = useState<{
     issueKey: string;
     changeSummary: string;
@@ -144,6 +201,7 @@ export const App: React.FC = () => {
   const [simError, setSimError] = useState<string | null>(null);
   const [showNewReviewModal, setShowNewReviewModal] = useState(false);
   const [pendingTaskRec, setPendingTaskRec] = useState<RecommendedAction | null>(null);
+  const [pendingTaskPassportId, setPendingTaskPassportId] = useState<string | null>(null);
   const [isCreatingTask, setIsCreatingTask] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -158,10 +216,11 @@ export const App: React.FC = () => {
   const loadLiveBootstrap = async (ctx: ForgeContextInfo) => {
     setIsRefreshing(true);
     try {
-      const [data, savedScenarios, cwData] = await Promise.all([
+      const [data, savedScenarios, cwData, passportData] = await Promise.all([
         fetchDashboardBootstrap(),
         fetchLiveSavedScenarios().catch(() => []),
         fetchLiveChangeWatchData().catch(() => null),
+        fetchLivePassports().catch(() => null),
       ]);
       setLiveHistory(data.history);
       setLiveActivity(data.activity);
@@ -172,6 +231,7 @@ export const App: React.FC = () => {
       setLiveIssuesError(data.issuesError);
       setLiveSavedScenarios(savedScenarios);
       if (cwData) setLiveChangeWatch(cwData);
+      if (passportData) setLivePassportsData(passportData);
       setLastRefreshedAt(data.lastRefreshedAt || new Date().toISOString());
 
       const contextKey = ctx.contextIssueKey || data.contextIssueKey;
@@ -226,6 +286,8 @@ export const App: React.FC = () => {
   const currentSavedScenarios = mode === 'demo' ? demoSavedScenarios : liveSavedScenarios;
   const currentSimResult = mode === 'demo' ? demoSimResult : liveSimResult;
   const currentChangeWatch = mode === 'demo' ? demoChangeWatch : liveChangeWatch;
+  const currentPassportsData: PassportDashboardData =
+    mode === 'demo' ? buildDemoPassportDashboard(demoPassports) : livePassportsData;
   const modalBaseAnalysis =
     activePage === 'simulator' && currentSimResult
       ? currentSimResult.baselineAnalysis
@@ -306,6 +368,9 @@ export const App: React.FC = () => {
     setDemoSettings(DEMO_DEFAULT_SETTINGS);
     setDemoSavedScenarios(DEMO_SAVED_SCENARIOS);
     setDemoChangeWatch(DEMO_CHANGE_WATCH_INITIAL);
+    setDemoPassports(DEMO_PASSPORTS_INITIAL);
+    setSelectedPassportId(null);
+    setPendingPassportDraft(null);
     setSimChangeWatchAnchor(null);
     setDemoSelectedKey('PAY-104');
     setDemoSimResult(
@@ -380,6 +445,39 @@ export const App: React.FC = () => {
           ),
         };
         setDemoAnalyses((prev) => ({ ...prev, [updatedDemo.rootIssue.key]: updatedDemo }));
+        if (pendingTaskPassportId) {
+          setDemoPassports((prev) =>
+            prev.map((p) =>
+              p.passportId === pendingTaskPassportId
+                ? {
+                    ...p,
+                    updatedAt: new Date().toISOString(),
+                    analysis: {
+                      ...p.analysis,
+                      recommendations: p.analysis.recommendations.map((r) =>
+                        r.id === pendingTaskRec.id ? { ...r, executedIssueKey: simKey } : r
+                      ),
+                    },
+                    auditHistory: [
+                      {
+                        eventId: `demo-pa-task-${Date.now()}`,
+                        passportId: p.passportId,
+                        action: 'task_created',
+                        previousState: p.workflowStatus,
+                        newState: p.workflowStatus,
+                        actorAccountId: 'demo-maya-lin',
+                        actorDisplayName: 'Maya Lin (Sample)',
+                        timestamp: new Date().toISOString(),
+                        comment: `[DEMO SIMULATION] Created remediation issue ${simKey}: ${input.summary}`,
+                        analysisVersion: p.analysisVersion,
+                      },
+                      ...p.auditHistory,
+                    ],
+                  }
+                : p
+            )
+          );
+        }
         setDemoSimResult((prev) => ({
           ...prev,
           simulatedAnalysis: {
@@ -404,6 +502,31 @@ export const App: React.FC = () => {
         ]);
         pushToast(`Demo simulation recorded ${simKey} (no live Jira write performed).`);
         setPendingTaskRec(null);
+        setPendingTaskPassportId(null);
+        return;
+      }
+
+      if (pendingTaskPassportId) {
+        const { result: res, passport: updatedPassport } = await createLivePassportTaskRecord({
+          ...input,
+          passportId: pendingTaskPassportId,
+        });
+        const freshPassports = await fetchLivePassports().catch(() => null);
+        if (freshPassports) {
+          setLivePassportsData(freshPassports);
+        } else {
+          setLivePassportsData((prev) => ({
+            ...prev,
+            passports: prev.passports.map((p) =>
+              p.passportId === updatedPassport.passportId ? updatedPassport : p
+            ),
+          }));
+        }
+        const data = await fetchDashboardBootstrap();
+        setLiveActivity(data.activity);
+        pushToast(res.message);
+        setPendingTaskRec(null);
+        setPendingTaskPassportId(null);
         return;
       }
 
@@ -438,6 +561,7 @@ export const App: React.FC = () => {
         setLiveActivity(data.activity);
         pushToast(res.message);
         setPendingTaskRec(null);
+        setPendingTaskPassportId(null);
       }
     } catch (err) {
       setAnalysisError(err instanceof Error ? err.message : 'Failed to create Jira task');
@@ -779,6 +903,15 @@ export const App: React.FC = () => {
           [outcome.updatedAnalysis!.rootIssue.key]: outcome.updatedAnalysis!,
         }));
       }
+      if (outcome.latestChange) {
+        const synced = syncDemoPassportsWithChangeWatch(demoPassports, outcome.latestChange);
+        setDemoPassports(synced.passports);
+        if (synced.reopenedIds.length > 0) {
+          pushToast(
+            `${synced.reopenedIds.length} approved Change Review Passport(s) reopened for reassessment.`
+          );
+        }
+      }
       pushToast(outcome.notice);
     } catch (err) {
       setCwError(err instanceof Error ? err.message : 'Demo event simulation failed.');
@@ -796,6 +929,281 @@ export const App: React.FC = () => {
     });
     setActivePage('simulator');
     void handleSelectSimBaselineIssue(ctx.issueKey);
+  };
+
+  const updateDemoPassportItem = (updated: ChangeReviewPassport) => {
+    setDemoPassports((prev) => [
+      updated,
+      ...prev.filter((p) => p.passportId !== updated.passportId),
+    ]);
+  };
+
+  const syncLivePassportsList = async () => {
+    const fresh = await fetchLivePassports();
+    setLivePassportsData(fresh);
+  };
+
+  const handleRefreshPassports = async () => {
+    setPassportsError(null);
+    if (mode === 'demo') {
+      pushToast('Demo Change Review Passports are up to date.');
+      return;
+    }
+    setPassportsLoading(true);
+    try {
+      await syncLivePassportsList();
+      pushToast('Refreshed Change Review Passports.');
+    } catch (err) {
+      setPassportsError(err instanceof Error ? err.message : 'Unable to refresh passports.');
+    } finally {
+      setPassportsLoading(false);
+    }
+  };
+
+  const handleCreatePassport = async (input: {
+    sourceOrigin: PassportSourceOrigin;
+    issueKey: string;
+    title?: string;
+    changeDescription?: string;
+    initialStatus?: 'DRAFT' | 'IN_REVIEW';
+    sourceChangeWatchId?: string;
+    whatIfSimulationResult?: WhatIfSimulationResult;
+  }): Promise<ChangeReviewPassport> => {
+    setPassportsError(null);
+    if (mode === 'demo') {
+      const cleanKey = input.issueKey.trim().toUpperCase();
+      const baseAnalysis =
+        demoAnalyses[cleanKey] ?? currentAnalysis ?? DEMO_ANALYSES['PAY-104'];
+      const matchingCw = demoChangeWatch.changes.filter(
+        (c) => c.changeId === input.sourceChangeWatchId || c.issueKey === baseAnalysis.rootIssue.key
+      );
+      const created = createDemoPassport({
+        analysis: baseAnalysis,
+        sourceOrigin: input.sourceOrigin,
+        sourceChangeWatchId: input.sourceChangeWatchId,
+        changeWatchEvents: input.sourceOrigin === 'change_watch' ? matchingCw : [],
+        attachedWhatIf: input.whatIfSimulationResult,
+        title: input.title,
+        changeDescription: input.changeDescription,
+        initialStatus: input.initialStatus,
+      });
+      updateDemoPassportItem(created);
+      pushToast(`Created Demo Change Review Passport for ${created.issueKey}.`);
+      return created;
+    }
+
+    const created = await createLivePassportRecord(input);
+    await syncLivePassportsList();
+    pushToast(`Created Change Review Passport for ${created.issueKey}.`);
+    return created;
+  };
+
+  const handleUpdatePassportDraft = async (input: {
+    passportId: string;
+    title?: string;
+    changeDescription?: string;
+  }) => {
+    if (mode === 'demo') {
+      const target = demoPassports.find((p) => p.passportId === input.passportId);
+      if (!target) throw new Error('Passport not found.');
+      updateDemoPassportItem(updateDemoPassportDraft(target, input));
+      pushToast('Updated Demo passport summary.');
+      return;
+    }
+    await updateLivePassportDraftRecord(input);
+    await syncLivePassportsList();
+    pushToast('Updated Change Review Passport summary.');
+  };
+
+  const handleTransitionPassportStatus = async (input: {
+    passportId: string;
+    nextStatus: PassportWorkflowStatus;
+    comment?: string;
+  }) => {
+    if (mode === 'demo') {
+      const target = demoPassports.find((p) => p.passportId === input.passportId);
+      if (!target) throw new Error('Passport not found.');
+      updateDemoPassportItem(transitionDemoPassportStatus(target, input.nextStatus, input.comment));
+      pushToast(`Demo passport status updated to ${input.nextStatus}.`);
+      return;
+    }
+    await transitionLivePassportStatusRecord(input);
+    await syncLivePassportsList();
+    pushToast(`Passport status updated to ${input.nextStatus}.`);
+  };
+
+  const handleAssignPassportReviewer = async (input: {
+    passportId: string;
+    accountId: string;
+    displayName?: string;
+    role?: string;
+  }) => {
+    if (mode === 'demo') {
+      const target = demoPassports.find((p) => p.passportId === input.passportId);
+      if (!target) throw new Error('Passport not found.');
+      updateDemoPassportItem(assignDemoPassportReviewer(target, input));
+      pushToast('Assigned sample reviewer in Demo Mode.');
+      return;
+    }
+    await assignLivePassportReviewerRecord({
+      passportId: input.passportId,
+      accountId: input.accountId,
+      role: input.role,
+    });
+    await syncLivePassportsList();
+    pushToast('Assigned reviewer to Change Review Passport.');
+  };
+
+  const handleRecordPassportDecision = async (input: {
+    passportId: string;
+    decision: 'approved' | 'changes_requested' | 'commented';
+    comment: string;
+    evidenceRefs?: string[];
+    outstandingConcerns?: string[];
+  }) => {
+    if (mode === 'demo') {
+      const target = demoPassports.find((p) => p.passportId === input.passportId);
+      if (!target) throw new Error('Passport not found.');
+      updateDemoPassportItem(recordDemoPassportDecision(target, input));
+      pushToast(`Recorded Demo decision (${input.decision.replace('_', ' ')}).`);
+      return;
+    }
+    await recordLivePassportDecisionRecord(input);
+    await syncLivePassportsList();
+    pushToast(`Recorded decision (${input.decision.replace('_', ' ')}).`);
+  };
+
+  const handleReopenPassport = async (input: { passportId: string; reason: string }) => {
+    if (mode === 'demo') {
+      const target = demoPassports.find((p) => p.passportId === input.passportId);
+      if (!target) throw new Error('Passport not found.');
+      updateDemoPassportItem(reopenDemoPassport(target, input.reason));
+      pushToast('Reopened Demo Change Review Passport.');
+      return;
+    }
+    await reopenLivePassportRecord(input);
+    await syncLivePassportsList();
+    pushToast('Reopened Change Review Passport for review.');
+  };
+
+  const handleReassessPassport = async (passportId: string) => {
+    if (mode === 'demo') {
+      const target = demoPassports.find((p) => p.passportId === passportId);
+      if (!target) throw new Error('Passport not found.');
+      const fresh = demoAnalyses[target.issueKey] ?? target.analysis;
+      updateDemoPassportItem(reassessDemoPassport(target, fresh));
+      pushToast(`Reassessed Demo passport to v${target.analysisVersion + 1}.`);
+      return;
+    }
+    const updated = await reassessLivePassportRecord(passportId);
+    await syncLivePassportsList();
+    pushToast(`Reassessed Change Review Passport to v${updated.analysisVersion}.`);
+  };
+
+  const handleAttachWhatIfToPassport = async (input: {
+    passportId: string;
+    simulationResult?: WhatIfSimulationResult;
+  }) => {
+    if (mode === 'demo') {
+      const target = demoPassports.find((p) => p.passportId === input.passportId);
+      if (!target) throw new Error('Passport not found.');
+      const sim = input.simulationResult || demoSimResult;
+      updateDemoPassportItem(attachDemoWhatIfToPassport(target, sim));
+      pushToast('Attached hypothetical What-if scenario to Demo passport.');
+      return;
+    }
+    await attachLiveWhatIfToPassportRecord(input);
+    await syncLivePassportsList();
+    pushToast('Attached What-if simulation to Change Review Passport.');
+  };
+
+  const handleLoadConfluenceContext = async (passportId: string) => {
+    if (mode === 'demo') {
+      const target = demoPassports.find((p) => p.passportId === passportId);
+      if (!target) throw new Error('Passport not found.');
+      return {
+        preview: previewDemoPassportConfluence(target),
+        spaces: DEMO_CONFLUENCE_SPACES,
+      };
+    }
+    const [preview, spacesRes] = await Promise.all([
+      previewLiveConfluenceExport(passportId),
+      fetchLiveConfluenceSpaces(),
+    ]);
+    return {
+      preview,
+      spaces: spacesRes.spaces,
+      spacesError: spacesRes.error,
+    };
+  };
+
+  const handlePublishPassportToConfluence = async (input: {
+    passportId: string;
+    spaceId: string;
+    spaceKey?: string;
+    spaceName?: string;
+    title?: string;
+    confirmed: boolean;
+  }) => {
+    if (mode === 'demo') {
+      const target = demoPassports.find((p) => p.passportId === input.passportId);
+      if (!target) throw new Error('Passport not found.');
+      const next: ChangeReviewPassport = {
+        ...target,
+        updatedAt: new Date().toISOString(),
+        confluencePublication: {
+          status: 'scope_missing',
+          spaceId: input.spaceId,
+          spaceKey: input.spaceKey,
+          spaceName: input.spaceName,
+          pageTitle: input.title,
+          errorMessage:
+            'DEMO DATA — Confluence publishing is simulated in Demo Mode and manifest.yml omits write:page:confluence.',
+          requiredManifestScopes: ['write:page:confluence', 'read:space:confluence'],
+          remediationNote:
+            'Add write:page:confluence to manifest.yml, deploy, and upgrade installation in Live Mode to publish pages directly.',
+        },
+        auditHistory: [
+          {
+            eventId: `demo-pa-conf-${Date.now()}`,
+            passportId: target.passportId,
+            action: 'confluence_publish_failed',
+            previousState: target.workflowStatus,
+            newState: target.workflowStatus,
+            actorAccountId: 'demo-maya-lin',
+            actorDisplayName: 'Maya Lin (Sample)',
+            timestamp: new Date().toISOString(),
+            comment: 'Demo Mode Confluence export previewed (write:page:confluence scope not active).',
+            analysisVersion: target.analysisVersion,
+          },
+          ...target.auditHistory,
+        ],
+      };
+      updateDemoPassportItem(next);
+      pushToast('Demo Confluence export preview recorded (no live page created).');
+      return;
+    }
+    const updated = await publishLivePassportConfluence(input);
+    await syncLivePassportsList();
+    if (updated.confluencePublication.status === 'published') {
+      pushToast('Published Change Review Passport to Confluence.');
+    } else {
+      pushToast(
+        updated.confluencePublication.errorMessage ||
+          'Confluence publish requires write:page:confluence manifest scope.'
+      );
+    }
+  };
+
+  const handleLaunchPassportCreation = (draft: {
+    sourceOrigin: PassportSourceOrigin;
+    issueKey: string;
+    sourceChangeWatchId?: string;
+    whatIfSimulationResult?: WhatIfSimulationResult;
+  }) => {
+    setSelectedPassportId(null);
+    setPendingPassportDraft({ ...draft, nonce: Date.now() });
+    setActivePage('passports');
   };
 
   if (!bootstrapped) {
@@ -827,7 +1235,18 @@ export const App: React.FC = () => {
           error={analysisError}
           siteUrl={liveSiteBaseUrl || forgeCtx.siteUrl}
           onAnalyze={(force) => handleSelectAndAnalyze(currentSelectedKey, force)}
-          onRequestCreateTask={(rec) => setPendingTaskRec(rec)}
+          onRequestCreateTask={(rec) => {
+            setPendingTaskPassportId(null);
+            setPendingTaskRec(rec);
+          }}
+          onCreatePassport={async (issueKey) => {
+            const created = await handleCreatePassport({
+              sourceOrigin: 'jira_issue',
+              issueKey,
+              initialStatus: 'IN_REVIEW',
+            });
+            pushToast(`Passport ${created.passportId} created for ${issueKey}. Open RippleMap app to manage full review.`);
+          }}
           onToggleMode={handleToggleMode}
         />
         {pendingTaskRec && currentAnalysis && (
@@ -837,7 +1256,10 @@ export const App: React.FC = () => {
             defaultProjectKey={currentAnalysis.rootIssue.projectKey}
             mode={mode}
             isSubmitting={isCreatingTask}
-            onCancel={() => setPendingTaskRec(null)}
+            onCancel={() => {
+              setPendingTaskRec(null);
+              setPendingTaskPassportId(null);
+            }}
             onConfirm={handleConfirmCreateTask}
           />
         )}
@@ -854,6 +1276,10 @@ export const App: React.FC = () => {
         workspaceLabel={workspaceLabel}
         userLabel={userLabel}
         changeWatchUnreadCount={currentChangeWatch.metrics.pendingReviews}
+        passportAttentionCount={
+          currentPassportsData.metrics.inReviewCount +
+          currentPassportsData.metrics.requiringReassessment
+        }
         onToggleMode={handleToggleMode}
       />
 
@@ -926,8 +1352,98 @@ export const App: React.FC = () => {
               isAnalyzing={isAnalyzing}
               error={analysisError}
               onSelectAndAnalyze={(key, force) => handleSelectAndAnalyze(key, force)}
-              onRequestCreateTask={(rec) => setPendingTaskRec(rec)}
+              onRequestCreateTask={(rec) => {
+                setPendingTaskPassportId(null);
+                setPendingTaskRec(rec);
+              }}
               onOpenNewReview={() => setShowNewReviewModal(true)}
+              onCreatePassportFromIssue={(issueKey) =>
+                handleLaunchPassportCreation({
+                  sourceOrigin: 'impact_analysis',
+                  issueKey,
+                })
+              }
+            />
+          )}
+
+          {activePage === 'passports' && (
+            <ChangeReviewPassportsPage
+              mode={mode}
+              data={currentPassportsData}
+              issues={currentIssues}
+              currentAnalysis={currentAnalysis}
+              changeWatchData={currentChangeWatch}
+              currentSimResult={currentSimResult}
+              savedScenarios={currentSavedScenarios}
+              selectedPassportId={selectedPassportId}
+              isLoading={passportsLoading}
+              error={passportsError}
+              pendingCreateDraft={pendingPassportDraft}
+              onClearPendingCreateDraft={() => setPendingPassportDraft(null)}
+              onSelectPassport={setSelectedPassportId}
+              onRefresh={handleRefreshPassports}
+              onCreatePassport={handleCreatePassport}
+              onUpdateDraft={handleUpdatePassportDraft}
+              onTransitionStatus={handleTransitionPassportStatus}
+              onAssignReviewer={handleAssignPassportReviewer}
+              onRecordDecision={handleRecordPassportDecision}
+              onReopenPassport={handleReopenPassport}
+              onReassessPassport={handleReassessPassport}
+              onAttachWhatIf={handleAttachWhatIfToPassport}
+              onRequestCreateTask={(rec, passportId) => {
+                setPendingTaskPassportId(passportId);
+                setPendingTaskRec(rec);
+              }}
+              onLoadConfluenceContext={handleLoadConfluenceContext}
+              onPublishToConfluence={handlePublishPassportToConfluence}
+              onSimulateDemoChangeWatchOnPassport={(issueKey) => {
+                const preset = DEMO_CHANGE_WATCH_INITIAL.changes.length
+                  ? {
+                      id: 'demo-passport-cw-sim',
+                      label: `Simulate Priority & Dependency Shift (${issueKey})`,
+                      description: `Simulates a Change Watch priority escalation on ${issueKey}.`,
+                      targetIssueKey: issueKey,
+                      eventPayload: {
+                        eventType: 'avi:jira:updated:issue',
+                        issue: {
+                          id: `demo-${issueKey}`,
+                          key: issueKey,
+                          fields: {
+                            summary:
+                              demoAnalyses[issueKey]?.rootIssue.summary || `Change on ${issueKey}`,
+                            project: {
+                              id: 'proj-payments',
+                              key: demoAnalyses[issueKey]?.rootIssue.projectKey || 'PAYMENTS',
+                              name:
+                                demoAnalyses[issueKey]?.rootIssue.projectName || 'Payments Core',
+                            },
+                            priority: { name: 'Blocker' },
+                            status: { name: 'In Progress' },
+                            duedate: '2026-12-08',
+                          },
+                        },
+                        changelog: {
+                          id: `demo-cl-passport-${Date.now()}`,
+                          items: [
+                            {
+                              field: 'priority',
+                              fieldId: 'priority',
+                              fromString: 'Highest',
+                              toString: 'Blocker',
+                            },
+                            {
+                              field: 'duedate',
+                              fieldId: 'duedate',
+                              fromString: '2026-12-10',
+                              toString: '2026-12-08',
+                            },
+                          ],
+                        },
+                      },
+                    }
+                  : null;
+                if (preset) handleTriggerDemoWatchEvent(preset);
+              }}
             />
           )}
 
@@ -948,7 +1464,17 @@ export const App: React.FC = () => {
               onRunSimulation={handleRunWhatIfSimulation}
               onSaveScenario={handleSaveWhatIfScenario}
               onDeleteScenario={handleDeleteWhatIfScenario}
-              onRequestCreateTask={(rec) => setPendingTaskRec(rec)}
+              onRequestCreateTask={(rec) => {
+                setPendingTaskPassportId(null);
+                setPendingTaskRec(rec);
+              }}
+              onCreatePassportFromSimulation={(simResult) =>
+                handleLaunchPassportCreation({
+                  sourceOrigin: 'what_if_simulation',
+                  issueKey: simResult.baselineAnalysis.rootIssue.key,
+                  whatIfSimulationResult: simResult,
+                })
+              }
               onLoadPay104Demo={handleLoadPay104Demo}
             />
           )}
@@ -968,6 +1494,13 @@ export const App: React.FC = () => {
               onRecheckIssueNow={handleRecheckWatchIssueNow}
               onOpenImpactAnalysis={(key) => void handleSelectAndAnalyze(key, false, true)}
               onExploreInWhatIf={handleExploreChangeInWhatIf}
+              onCreatePassportFromChangeWatch={(change) =>
+                handleLaunchPassportCreation({
+                  sourceOrigin: 'change_watch',
+                  issueKey: change.issueKey,
+                  sourceChangeWatchId: change.changeId,
+                })
+              }
               onTriggerDemoEvent={handleTriggerDemoWatchEvent}
             />
           )}
@@ -979,7 +1512,10 @@ export const App: React.FC = () => {
               settings={currentSettings}
               initialSeverityFilter={riskFilterPreset}
               onInspectIssue={(key) => handleSelectAndAnalyze(key, false)}
-              onRequestCreateTask={(rec) => setPendingTaskRec(rec)}
+              onRequestCreateTask={(rec) => {
+                setPendingTaskPassportId(null);
+                setPendingTaskRec(rec);
+              }}
             />
           )}
 
@@ -1032,7 +1568,10 @@ export const App: React.FC = () => {
           defaultProjectKey={modalBaseAnalysis.rootIssue.projectKey}
           mode={mode}
           isSubmitting={isCreatingTask}
-          onCancel={() => setPendingTaskRec(null)}
+          onCancel={() => {
+            setPendingTaskRec(null);
+            setPendingTaskPassportId(null);
+          }}
           onConfirm={handleConfirmCreateTask}
         />
       )}

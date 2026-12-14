@@ -20,6 +20,10 @@ const PAGE_META: Record<DashboardPage, { title: string; subtitle: string }> = {
     title: 'Impact Explorer',
     subtitle: 'Interactive dependency topology, source evidence inspection, and suggested next steps.',
   },
+  passports: {
+    title: 'Change Review Passports',
+    subtitle: 'Every important change deserves an evidence-backed review.',
+  },
   simulator: {
     title: 'What-if Impact Simulator',
     subtitle: 'Understand the potential impact before making the change.',

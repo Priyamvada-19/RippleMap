@@ -294,6 +294,7 @@ export interface CreateTaskResult {
 export type DashboardPage =
   | 'overview'
   | 'explorer'
+  | 'passports'
   | 'change-watch'
   | 'simulator'
   | 'risk'
@@ -573,4 +574,175 @@ export interface ChangeWatchDashboardData {
     recentImpactChanges: number;
   };
 }
+
+export type PassportWorkflowStatus =
+  | 'DRAFT'
+  | 'IN_REVIEW'
+  | 'CHANGES_REQUESTED'
+  | 'APPROVED'
+  | 'VERIFIED';
+
+export type PassportSourceOrigin =
+  | 'impact_analysis'
+  | 'jira_issue'
+  | 'change_watch'
+  | 'what_if_simulation';
+
+export interface PassportReviewer {
+  accountId: string;
+  displayName: string;
+  role?: string;
+  verifiedIdentity: boolean;
+  identityNote?: string;
+  assignedAt: string;
+  assignedByAccountId?: string;
+}
+
+export interface PassportReviewDecision {
+  decisionId: string;
+  reviewerAccountId: string;
+  reviewerDisplayName: string;
+  verifiedIdentity: boolean;
+  decision: 'approved' | 'changes_requested' | 'commented';
+  comment: string;
+  evidenceRefs: string[];
+  outstandingConcerns: string[];
+  analysisVersion: number;
+  decidedAt: string;
+  decisionNotice: string;
+}
+
+export type PassportAuditAction =
+  | 'created'
+  | 'draft_updated'
+  | 'status_changed'
+  | 'reviewer_assigned'
+  | 'decision_recorded'
+  | 'reopened'
+  | 'reassessment_flagged'
+  | 'reassessed'
+  | 'what_if_attached'
+  | 'task_created'
+  | 'confluence_published'
+  | 'confluence_publish_failed';
+
+export interface PassportAuditEntry {
+  eventId: string;
+  passportId: string;
+  action: PassportAuditAction;
+  previousState?: PassportWorkflowStatus;
+  newState: PassportWorkflowStatus;
+  actorAccountId: string;
+  actorDisplayName?: string;
+  timestamp: string;
+  comment: string;
+  analysisVersion: number;
+}
+
+export interface PassportSnapshot {
+  version: number;
+  capturedAt: string;
+  capturedByAccountId: string;
+  reason: string;
+  analysis: ImpactAnalysis;
+  workflowStatusAtCapture: PassportWorkflowStatus;
+}
+
+export interface PassportConfluencePublication {
+  status: 'not_published' | 'published' | 'failed' | 'scope_missing';
+  spaceId?: string;
+  spaceKey?: string;
+  spaceName?: string;
+  pageId?: string;
+  pageTitle?: string;
+  pageUrl?: string;
+  publishedAt?: string;
+  publishedByAccountId?: string;
+  errorMessage?: string;
+  requiredManifestScopes?: string[];
+  remediationNote?: string;
+}
+
+export interface PassportAttachedWhatIf {
+  scenarioId: string;
+  scenarioName: string;
+  attachedAt: string;
+  attachedByAccountId: string;
+  isHypothetical: true;
+  notice: string;
+  simulationResult: WhatIfSimulationResult;
+}
+
+export interface ChangeReviewPassport {
+  passportId: string;
+  cloudId: string;
+  title: string;
+  sourceOrigin: PassportSourceOrigin;
+  sourceChangeWatchId?: string;
+  issueId?: string;
+  issueKey: string;
+  issueUrl?: string;
+  projectKey: string;
+  projectName: string;
+  changeOwnerAccountId?: string;
+  changeOwnerName?: string;
+  changeDescription: string;
+  authorAccountId: string;
+  authorDisplayName?: string;
+  authorVerifiedIdentity: boolean;
+  createdAt: string;
+  updatedAt: string;
+  workflowStatus: PassportWorkflowStatus;
+  requiresReassessment: boolean;
+  reassessmentReason?: string;
+  lastApprovedVersion?: number;
+  analysisVersion: number;
+  analysis: ImpactAnalysis;
+  snapshots: PassportSnapshot[];
+  changeWatchEvents: ChangeWatchRecord[];
+  attachedWhatIf?: PassportAttachedWhatIf;
+  reviewers: PassportReviewer[];
+  decisions: PassportReviewDecision[];
+  auditHistory: PassportAuditEntry[];
+  confluencePublication: PassportConfluencePublication;
+  mode: 'live' | 'demo';
+}
+
+export interface PassportDashboardMetrics {
+  totalPassports: number;
+  draftReviews: number;
+  inReviewCount: number;
+  approvedReviews: number;
+  verifiedReviews: number;
+  changesRequestedCount: number;
+  requiringReassessment: number;
+}
+
+export interface PassportDashboardData {
+  passports: ChangeReviewPassport[];
+  metrics: PassportDashboardMetrics;
+}
+
+export interface ConfluenceSpaceOption {
+  id: string;
+  key: string;
+  name: string;
+  type?: string;
+}
+
+export interface ConfluencePublishReadiness {
+  scopeConfiguredInManifest: boolean;
+  requiredScopes: string[];
+  missingScopes: string[];
+  manifestYamlSnippet: string;
+  redeploymentNotice: string;
+}
+
+export interface ConfluencePublishPreview {
+  title: string;
+  xhtmlBody: string;
+  plainSummary: string;
+  readiness: ConfluencePublishReadiness;
+}
+
 

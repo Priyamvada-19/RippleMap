@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
+  FileCheck2,
   PlusCircle,
   RefreshCw,
   Search,
@@ -36,6 +37,7 @@ interface ImpactExplorerPageProps {
   onSelectAndAnalyze: (issueKey: string, forceRefresh?: boolean) => void;
   onRequestCreateTask: (rec: RecommendedAction) => void;
   onOpenNewReview: () => void;
+  onCreatePassportFromIssue?: (issueKey: string) => void;
 }
 
 export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
@@ -48,6 +50,7 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
   onSelectAndAnalyze,
   onRequestCreateTask,
   onOpenNewReview,
+  onCreatePassportFromIssue,
 }) => {
   const [search, setSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState('ALL');
@@ -155,6 +158,17 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
               <RefreshCw size={12} />
               {isAnalyzing ? 'Refreshing review...' : 'Re-run change review'}
             </button>
+            {onCreatePassportFromIssue && (
+              <button
+                type="button"
+                className="rm-btn rm-btn-sm"
+                style={{ width: '100%', marginTop: 6 }}
+                onClick={() => onCreatePassportFromIssue(analysis.rootIssue.key)}
+              >
+                <FileCheck2 size={12} />
+                Create Change Review Passport
+              </button>
+            )}
           </div>
         ) : null}
 
