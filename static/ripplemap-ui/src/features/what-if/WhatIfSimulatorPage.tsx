@@ -59,6 +59,13 @@ interface WhatIfSimulatorPageProps {
   isSimulating: boolean;
   isLoadingBaseline: boolean;
   error: string | null;
+  changeWatchAnchor?: {
+    issueKey: string;
+    changeSummary: string;
+    observedRiskText: string;
+    nonce: number;
+  } | null;
+  onClearChangeWatchAnchor?: () => void;
   onSelectBaselineIssue: (issueKey: string) => Promise<void>;
   onRunSimulation: (scenario: WhatIfScenarioInput) => Promise<void>;
   onSaveScenario: (record: SavedWhatIfScenario) => Promise<void>;
@@ -110,6 +117,8 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
   isSimulating,
   isLoadingBaseline,
   error,
+  changeWatchAnchor,
+  onClearChangeWatchAnchor,
   onSelectBaselineIssue,
   onRunSimulation,
   onSaveScenario,
@@ -187,6 +196,19 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
       setCompareRightId(alt.scenarioId);
     }
   }, [savedScenarios, compareLeftId, compareRightId]);
+
+  useEffect(() => {
+    if (!changeWatchAnchor) return;
+    setManualIssueInput(changeWatchAnchor.issueKey);
+    setDraft((prev) => ({
+      ...prev,
+      startingPointType: 'issue',
+      issueKey: changeWatchAnchor.issueKey,
+      changeDescription:
+        prev.changeDescription ||
+        `Explore follow-on impact after observed Jira change: ${changeWatchAnchor.changeSummary}`,
+    }));
+  }, [changeWatchAnchor?.nonce]);
 
   const availableProjects = useMemo(() => {
     const keys = new Set<string>(issues.map((i) => i.projectKey));
@@ -439,6 +461,30 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
           )}
         </div>
       </div>
+
+      {changeWatchAnchor && (
+        <div
+          className="rm-alert rm-alert-info"
+          style={{ justifyContent: 'space-between', alignItems: 'center' }}
+        >
+          <div>
+            <strong>Anchored from Change Watch ({changeWatchAnchor.issueKey}):</strong>{' '}
+            <span>Observed Jira change — {changeWatchAnchor.changeSummary}.</span>{' '}
+            <span className="rm-muted">
+              ({changeWatchAnchor.observedRiskText}. Hypothetical simulations below do not modify Change Watch alerts or history.)
+            </span>
+          </div>
+          {onClearChangeWatchAnchor && (
+            <button
+              type="button"
+              className="rm-btn rm-btn-sm"
+              onClick={onClearChangeWatchAnchor}
+            >
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
 
       {displayError && (
         <div className="rm-alert rm-alert-error" role="alert">

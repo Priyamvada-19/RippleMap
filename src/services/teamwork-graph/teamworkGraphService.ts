@@ -89,9 +89,14 @@ interface GraphResponse<T> {
   errorMessage?: string;
 }
 
-async function runCuratedQuery<T>(query: string, variables: Record<string, unknown>): Promise<GraphResponse<T>> {
+async function runCuratedQuery<T>(
+  query: string,
+  variables: Record<string, unknown>,
+  authMode: 'user' | 'app' = 'user'
+): Promise<GraphResponse<T>> {
   try {
-    const caller = api.asUser() as unknown as {
+    const baseCaller = authMode === 'app' ? api.asApp() : api.asUser();
+    const caller = baseCaller as unknown as {
       requestTeamworkGraph?: (q: string, vars?: Record<string, unknown>) => Promise<Response>;
     };
     if (typeof caller.requestTeamworkGraph !== 'function') {
@@ -193,7 +198,9 @@ export async function checkTeamworkGraphHealth(accountId?: string): Promise<Inte
 export async function fetchTeamworkGraphContext(params: {
   accountIds: string[];
   cloudId?: string;
+  authMode?: 'user' | 'app';
 }): Promise<TeamworkGraphContext> {
+  const authMode = params.authMode ?? 'user';
   const checkedAt = new Date().toISOString();
   const uniqueAccounts = Array.from(new Set(params.accountIds.filter(Boolean))).slice(0, 3);
 
@@ -221,17 +228,17 @@ export async function fetchTeamworkGraphContext(params: {
       const [teamsRes, goalsProjectsRes, prsRes] = await Promise.all([
         runCuratedQuery<{
           atlassianUserInTeams?: { edges?: Array<{ node?: { id?: string; displayName?: string } }> };
-        }>(QUERY_USER_TEAMS, { userId }),
+        }>(QUERY_USER_TEAMS, { userId }, authMode),
         runCuratedQuery<{
           atlassianUserGoalsAndProjects?: {
             edges?: Array<{ node?: { id?: string; name?: string; state?: string; url?: string } }>;
           };
-        }>(QUERY_USER_GOALS_AND_PROJECTS, { userId }),
+        }>(QUERY_USER_GOALS_AND_PROJECTS, { userId }, authMode),
         runCuratedQuery<{
           atlassianUserPullRequests?: {
             edges?: Array<{ node?: { id?: string; title?: string; status?: string; url?: string } }>;
           };
-        }>(QUERY_USER_PULL_REQUESTS, { userId }),
+        }>(QUERY_USER_PULL_REQUESTS, { userId }, authMode),
       ]);
       return { teamsRes, goalsProjectsRes, prsRes };
     })
@@ -287,7 +294,7 @@ export async function fetchTeamworkGraphContext(params: {
   for (const t of rawTeams.slice(0, 6)) {
     const membersRes = await runCuratedQuery<{
       atlassianTeamMembers?: { edges?: Array<{ node?: { id?: string; name?: string } }> };
-    }>(QUERY_TEAM_MEMBERS, { teamAri: t.id });
+    }>(QUERY_TEAM_MEMBERS, { teamAri: t.id }, authMode);
     const memberNames = (membersRes.data?.atlassianTeamMembers?.edges ?? [])
       .map((e) => e.node?.name)
       .filter((n): n is string => Boolean(n));

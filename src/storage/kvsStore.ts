@@ -1,9 +1,13 @@
 import type {
   ActivityEvent,
   AnalysisHistoryItem,
+  ChangeWatchNotification,
+  ChangeWatchRecord,
   ImpactAnalysis,
+  MonitoringActivityEvent,
   SavedWhatIfScenario,
   SettingsConfig,
+  WatchSubscription,
 } from '../models/index';
 import { DEFAULT_SETTINGS, normalizeWeights } from '../utils/validation';
 
@@ -220,3 +224,162 @@ export async function deleteWhatIfScenario(
   await kvSet(KEYS.WHATIF_SCENARIOS, next);
   return next;
 }
+
+// ============================================================
+// Change Watch — Tenant-Aware & User-Scoped Persistence
+// ============================================================
+
+const MAX_CW_CHANGES = 100;
+const MAX_CW_NOTIFICATIONS = 150;
+const MAX_CW_MONITORING = 150;
+const MAX_CW_EVENTS = 250;
+
+export function normalizeTenantId(rawCloudId?: string): string {
+  const raw = String(rawCloudId || '').trim();
+  if (!raw) return 'default-site';
+  const siteMatch = raw.match(/site\/([a-zA-Z0-9._-]+)/);
+  const extracted = siteMatch?.[1] || raw;
+  return extracted.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'default-site';
+}
+
+function cwKey(cloudId: string | undefined, suffix: string): string {
+  return `ripplemap:cw:${normalizeTenantId(cloudId)}:${suffix}`;
+}
+
+export async function getTenantWatches(cloudId?: string): Promise<WatchSubscription[]> {
+  return (await kvGet<WatchSubscription[]>(cwKey(cloudId, 'watches'))) ?? [];
+}
+
+export async function saveTenantWatches(
+  cloudId: string | undefined,
+  watches: WatchSubscription[]
+): Promise<WatchSubscription[]> {
+  const liveOnly = watches.filter((w) => w.mode !== 'demo');
+  await kvSet(cwKey(cloudId, 'watches'), liveOnly);
+  return liveOnly;
+}
+
+interface ProcessedEventEntry {
+  eventId: string;
+  processedAt: string;
+}
+
+export async function hasProcessedCwEvent(
+  cloudId: string | undefined,
+  eventId: string
+): Promise<boolean> {
+  if (!eventId) return false;
+  const list = (await kvGet<ProcessedEventEntry[]>(cwKey(cloudId, 'events'))) ?? [];
+  return list.some((e) => e.eventId === eventId);
+}
+
+export async function markCwEventProcessed(
+  cloudId: string | undefined,
+  eventId: string,
+  processedAt = new Date().toISOString()
+): Promise<void> {
+  if (!eventId) return;
+  const list = (await kvGet<ProcessedEventEntry[]>(cwKey(cloudId, 'events'))) ?? [];
+  if (list.some((e) => e.eventId === eventId)) return;
+  const next = [{ eventId, processedAt }, ...list].slice(0, MAX_CW_EVENTS);
+  await kvSet(cwKey(cloudId, 'events'), next);
+}
+
+export async function getTenantChangeRecords(cloudId?: string): Promise<ChangeWatchRecord[]> {
+  return (await kvGet<ChangeWatchRecord[]>(cwKey(cloudId, 'changes'))) ?? [];
+}
+
+export async function upsertTenantChangeRecord(
+  cloudId: string | undefined,
+  record: ChangeWatchRecord
+): Promise<ChangeWatchRecord[]> {
+  if (record.mode === 'demo') return [];
+  const existing = await getTenantChangeRecords(cloudId);
+  const filtered = existing.filter((c) => c.changeId !== record.changeId);
+  const next = [record, ...filtered].slice(0, MAX_CW_CHANGES);
+  await kvSet(cwKey(cloudId, 'changes'), next);
+  return next;
+}
+
+export async function getTenantNotifications(cloudId?: string): Promise<ChangeWatchNotification[]> {
+  return (await kvGet<ChangeWatchNotification[]>(cwKey(cloudId, 'notifications'))) ?? [];
+}
+
+export async function upsertTenantNotifications(
+  cloudId: string | undefined,
+  incoming: ChangeWatchNotification[]
+): Promise<ChangeWatchNotification[]> {
+  const liveIncoming = incoming.filter((n) => n.mode !== 'demo');
+  if (liveIncoming.length === 0) return await getTenantNotifications(cloudId);
+  const existing = await getTenantNotifications(cloudId);
+  const incomingIds = new Set(liveIncoming.map((n) => n.notificationId));
+  const merged = [...liveIncoming, ...existing.filter((n) => !incomingIds.has(n.notificationId))].slice(
+    0,
+    MAX_CW_NOTIFICATIONS
+  );
+  await kvSet(cwKey(cloudId, 'notifications'), merged);
+  return merged;
+}
+
+export async function updateUserNotificationStatus(
+  cloudId: string | undefined,
+  accountId: string,
+  notificationId: string,
+  status: 'reviewed' | 'dismissed'
+): Promise<ChangeWatchNotification[]> {
+  const existing = await getTenantNotifications(cloudId);
+  let updatedAny = false;
+  const next = existing.map((n) => {
+    if (n.notificationId !== notificationId) return n;
+    if (n.recipientAccountId !== accountId) {
+      throw new Error('Unauthorized: cannot modify another user notification.');
+    }
+    updatedAny = true;
+    return {
+      ...n,
+      status,
+      reviewedAt: new Date().toISOString(),
+    };
+  });
+  if (!updatedAny) {
+    throw new Error('Notification not found.');
+  }
+  await kvSet(cwKey(cloudId, 'notifications'), next);
+  return next.filter((n) => n.recipientAccountId === accountId);
+}
+
+export async function getTenantMonitoringActivity(
+  cloudId?: string
+): Promise<MonitoringActivityEvent[]> {
+  return (await kvGet<MonitoringActivityEvent[]>(cwKey(cloudId, 'monitoring'))) ?? [];
+}
+
+export async function appendTenantMonitoringActivity(
+  cloudId: string | undefined,
+  event: MonitoringActivityEvent
+): Promise<MonitoringActivityEvent[]> {
+  if (event.mode === 'demo') return [];
+  const existing = await getTenantMonitoringActivity(cloudId);
+  const next = [event, ...existing].slice(0, MAX_CW_MONITORING);
+  await kvSet(cwKey(cloudId, 'monitoring'), next);
+  return next;
+}
+
+export async function getTenantCachedAnalysis(
+  cloudId: string | undefined,
+  issueKey: string
+): Promise<ImpactAnalysis | undefined> {
+  const normalized = issueKey.toUpperCase();
+  const tenantScoped = await kvGet<ImpactAnalysis>(cwKey(cloudId, `analysis:${normalized}`));
+  if (tenantScoped) return tenantScoped;
+  return await getCachedAnalysis(normalized);
+}
+
+export async function saveTenantCachedAnalysis(
+  cloudId: string | undefined,
+  analysis: ImpactAnalysis
+): Promise<void> {
+  if (analysis.mode === 'demo') return;
+  await kvSet(cwKey(cloudId, `analysis:${analysis.rootIssue.key.toUpperCase()}`), analysis);
+}
+

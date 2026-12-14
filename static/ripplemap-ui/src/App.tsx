@@ -9,6 +9,7 @@ import { TopBar } from './components/TopBar';
 import {
   DEMO_ACTIVITY,
   DEMO_ANALYSES,
+  DEMO_CHANGE_WATCH_INITIAL,
   DEMO_DEFAULT_SETTINGS,
   DEMO_HISTORY,
   DEMO_INTEGRATIONS,
@@ -17,6 +18,7 @@ import {
   DEMO_WHATIF_DEFAULT_SCENARIO,
 } from './demo/sampleOrg';
 import { ActivityPage } from './features/activity/ActivityPage';
+import { ChangeWatchPage } from './features/change-watch/ChangeWatchPage';
 import { OverviewPage } from './features/dashboard/OverviewPage';
 import { ImpactExplorerPage } from './features/impact-explorer/ImpactExplorerPage';
 import { RiskAnalysisPage } from './features/risk-analysis/RiskAnalysisPage';
@@ -27,21 +29,33 @@ import { SettingsPage } from './pages/SettingsPage';
 import {
   clearLiveHistoryCache,
   createLiveJiraTask,
+  createLiveWatch,
   deleteLiveWhatIfScenario,
   detectForgeContext,
   fetchDashboardBootstrap,
+  fetchLiveChangeWatchData,
   fetchLiveSavedScenarios,
+  markLiveWatchNotification,
   refreshLiveIntegrationsHealth,
+  refreshLiveWatchIssue,
+  removeLiveWatch,
   runLiveImpactAnalysis,
   runLiveWhatIfSimulation,
   saveLiveSettings,
   saveLiveWhatIfScenario,
+  toggleLiveWatch,
   type ForgeContextInfo,
 } from './services/bridgeClient';
+import {
+  applyDemoJiraEventSimulation,
+  createDemoWatchSubscription,
+  type DemoChangeEventPreset,
+} from './services/changeWatchClient';
 import { runDemoWhatIfSimulation } from './services/whatIfSimulatorClient';
 import type {
   ActivityEvent,
   AnalysisHistoryItem,
+  ChangeWatchDashboardData,
   CreateTaskInput,
   DashboardPage,
   ImpactAnalysis,
@@ -50,6 +64,7 @@ import type {
   RecommendedAction,
   SavedWhatIfScenario,
   SettingsConfig,
+  WatchType,
   WhatIfScenarioInput,
   WhatIfSimulationResult,
 } from './types';
@@ -82,6 +97,15 @@ export const App: React.FC = () => {
   const [lastRefreshedAt, setLastRefreshedAt] = useState<string | undefined>(undefined);
   const [liveSavedScenarios, setLiveSavedScenarios] = useState<SavedWhatIfScenario[]>([]);
   const [liveSimResult, setLiveSimResult] = useState<WhatIfSimulationResult | null>(null);
+  const [liveChangeWatch, setLiveChangeWatch] = useState<ChangeWatchDashboardData>({
+    watches: [],
+    changes: [],
+    notifications: [],
+    monitoringActivity: [],
+    metrics: { watchedIssues: 0, watchedProjects: 0, pendingReviews: 0, recentImpactChanges: 0 },
+  });
+  const [cwLoading, setCwLoading] = useState(false);
+  const [cwError, setCwError] = useState<string | null>(null);
 
   // Demo state (isolated in-memory simulation)
   const [demoSelectedKey, setDemoSelectedKey] = useState<string>('PAY-104');
@@ -98,6 +122,15 @@ export const App: React.FC = () => {
       DEMO_DEFAULT_SETTINGS
     )
   );
+  const [demoChangeWatch, setDemoChangeWatch] = useState<ChangeWatchDashboardData>(
+    DEMO_CHANGE_WATCH_INITIAL
+  );
+  const [simChangeWatchAnchor, setSimChangeWatchAnchor] = useState<{
+    issueKey: string;
+    changeSummary: string;
+    observedRiskText: string;
+    nonce: number;
+  } | null>(null);
 
   // Walkthrough state (Demo Mode only)
   const [walkthroughActive, setWalkthroughActive] = useState(false);
@@ -125,9 +158,10 @@ export const App: React.FC = () => {
   const loadLiveBootstrap = async (ctx: ForgeContextInfo) => {
     setIsRefreshing(true);
     try {
-      const [data, savedScenarios] = await Promise.all([
+      const [data, savedScenarios, cwData] = await Promise.all([
         fetchDashboardBootstrap(),
         fetchLiveSavedScenarios().catch(() => []),
+        fetchLiveChangeWatchData().catch(() => null),
       ]);
       setLiveHistory(data.history);
       setLiveActivity(data.activity);
@@ -137,6 +171,7 @@ export const App: React.FC = () => {
       setLiveSiteBaseUrl(data.siteBaseUrl || ctx.siteUrl);
       setLiveIssuesError(data.issuesError);
       setLiveSavedScenarios(savedScenarios);
+      if (cwData) setLiveChangeWatch(cwData);
       setLastRefreshedAt(data.lastRefreshedAt || new Date().toISOString());
 
       const contextKey = ctx.contextIssueKey || data.contextIssueKey;
@@ -190,6 +225,7 @@ export const App: React.FC = () => {
     mode === 'demo' ? demoAnalyses[demoSelectedKey] ?? DEMO_ANALYSES['PAY-104'] : liveAnalysis;
   const currentSavedScenarios = mode === 'demo' ? demoSavedScenarios : liveSavedScenarios;
   const currentSimResult = mode === 'demo' ? demoSimResult : liveSimResult;
+  const currentChangeWatch = mode === 'demo' ? demoChangeWatch : liveChangeWatch;
   const modalBaseAnalysis =
     activePage === 'simulator' && currentSimResult
       ? currentSimResult.baselineAnalysis
@@ -269,6 +305,8 @@ export const App: React.FC = () => {
     setDemoActivity(DEMO_ACTIVITY);
     setDemoSettings(DEMO_DEFAULT_SETTINGS);
     setDemoSavedScenarios(DEMO_SAVED_SCENARIOS);
+    setDemoChangeWatch(DEMO_CHANGE_WATCH_INITIAL);
+    setSimChangeWatchAnchor(null);
     setDemoSelectedKey('PAY-104');
     setDemoSimResult(
       runDemoWhatIfSimulation(
@@ -562,6 +600,204 @@ export const App: React.FC = () => {
     pushToast('Live review cache cleared.');
   };
 
+  const handleRefreshChangeWatch = async () => {
+    setCwError(null);
+    if (mode === 'demo') {
+      pushToast('Demo Change Watch state is up to date.');
+      return;
+    }
+    setCwLoading(true);
+    try {
+      const fresh = await fetchLiveChangeWatchData();
+      setLiveChangeWatch(fresh);
+      pushToast('Synchronized Change Watch alerts and watch subscriptions.');
+    } catch (err) {
+      setCwError(err instanceof Error ? err.message : 'Unable to refresh Change Watch data.');
+    } finally {
+      setCwLoading(false);
+    }
+  };
+
+  const handleCreateWatch = async (input: {
+    watchType: WatchType;
+    targetKey: string;
+    targetLabel?: string;
+  }) => {
+    setCwError(null);
+    if (mode === 'demo') {
+      const { watches, created } = createDemoWatchSubscription(demoChangeWatch.watches, input);
+      setDemoChangeWatch((prev) => ({
+        ...prev,
+        watches,
+        metrics: {
+          ...prev.metrics,
+          watchedIssues: watches.filter((w) => w.watchType === 'issue' && w.enabled).length,
+          watchedProjects: watches.filter((w) => w.watchType === 'project' && w.enabled).length,
+        },
+      }));
+      pushToast(`Demo Watch added for ${created.targetKey}.`);
+      return;
+    }
+    const created = await createLiveWatch(input);
+    const fresh = await fetchLiveChangeWatchData();
+    setLiveChangeWatch(fresh);
+    pushToast(`Change Watch enabled for ${created.targetKey}.`);
+  };
+
+  const handleToggleWatch = async (watchId: string, enabled: boolean) => {
+    setCwError(null);
+    if (mode === 'demo') {
+      setDemoChangeWatch((prev) => {
+        const nextWatches = prev.watches.map((w) =>
+          w.watchId === watchId ? { ...w, enabled } : w
+        );
+        return {
+          ...prev,
+          watches: nextWatches,
+          metrics: {
+            ...prev.metrics,
+            watchedIssues: nextWatches.filter((w) => w.watchType === 'issue' && w.enabled).length,
+            watchedProjects: nextWatches.filter((w) => w.watchType === 'project' && w.enabled).length,
+          },
+        };
+      });
+      pushToast(enabled ? 'Demo watch resumed.' : 'Demo watch paused.');
+      return;
+    }
+    setCwLoading(true);
+    try {
+      await toggleLiveWatch(watchId, enabled);
+      const fresh = await fetchLiveChangeWatchData();
+      setLiveChangeWatch(fresh);
+      pushToast(enabled ? 'Watch resumed.' : 'Watch paused.');
+    } catch (err) {
+      setCwError(err instanceof Error ? err.message : 'Unable to update watch subscription.');
+    } finally {
+      setCwLoading(false);
+    }
+  };
+
+  const handleRemoveWatch = async (watchId: string) => {
+    setCwError(null);
+    if (mode === 'demo') {
+      setDemoChangeWatch((prev) => {
+        const nextWatches = prev.watches.filter((w) => w.watchId !== watchId);
+        return {
+          ...prev,
+          watches: nextWatches,
+          metrics: {
+            ...prev.metrics,
+            watchedIssues: nextWatches.filter((w) => w.watchType === 'issue' && w.enabled).length,
+            watchedProjects: nextWatches.filter((w) => w.watchType === 'project' && w.enabled).length,
+          },
+        };
+      });
+      pushToast('Removed watch from Demo Workspace.');
+      return;
+    }
+    setCwLoading(true);
+    try {
+      await removeLiveWatch(watchId);
+      const fresh = await fetchLiveChangeWatchData();
+      setLiveChangeWatch(fresh);
+      pushToast('Watch subscription removed.');
+    } catch (err) {
+      setCwError(err instanceof Error ? err.message : 'Unable to remove watch subscription.');
+    } finally {
+      setCwLoading(false);
+    }
+  };
+
+  const handleMarkWatchNotification = async (
+    notificationId: string,
+    status: 'reviewed' | 'dismissed'
+  ) => {
+    setCwError(null);
+    if (mode === 'demo') {
+      setDemoChangeWatch((prev) => {
+        const nextNotifs = prev.notifications.map((n) =>
+          n.notificationId === notificationId
+            ? { ...n, status, reviewedAt: new Date().toISOString() }
+            : n
+        );
+        return {
+          ...prev,
+          notifications: nextNotifs,
+          metrics: {
+            ...prev.metrics,
+            pendingReviews: nextNotifs.filter((n) => n.status === 'unread').length,
+          },
+        };
+      });
+      pushToast(status === 'reviewed' ? 'Notification marked as reviewed.' : 'Notification dismissed.');
+      return;
+    }
+    setCwLoading(true);
+    try {
+      await markLiveWatchNotification(notificationId, status);
+      const fresh = await fetchLiveChangeWatchData();
+      setLiveChangeWatch(fresh);
+      pushToast(status === 'reviewed' ? 'Notification marked as reviewed.' : 'Notification dismissed.');
+    } catch (err) {
+      setCwError(err instanceof Error ? err.message : 'Unable to update notification.');
+    } finally {
+      setCwLoading(false);
+    }
+  };
+
+  const handleRecheckWatchIssueNow = async (issueKey: string) => {
+    setCwError(null);
+    if (mode === 'demo') {
+      pushToast(`Demo re-check verified ${issueKey} against current sample baseline.`);
+      return;
+    }
+    setCwLoading(true);
+    try {
+      const fresh = await refreshLiveWatchIssue(issueKey);
+      setLiveChangeWatch(fresh);
+      pushToast(`Completed manual Change Watch reassessment for ${issueKey}.`);
+    } catch (err) {
+      setCwError(err instanceof Error ? err.message : `Unable to re-check ${issueKey}.`);
+    } finally {
+      setCwLoading(false);
+    }
+  };
+
+  const handleTriggerDemoWatchEvent = (preset: DemoChangeEventPreset) => {
+    if (mode !== 'demo') return;
+    try {
+      const outcome = applyDemoJiraEventSimulation({
+        currentDashboard: demoChangeWatch,
+        preset,
+        analysesByKey: demoAnalyses,
+        settings: demoSettings,
+      });
+      setDemoChangeWatch(outcome.dashboard);
+      if (outcome.updatedAnalysis) {
+        setDemoAnalyses((prev) => ({
+          ...prev,
+          [outcome.updatedAnalysis!.rootIssue.key]: outcome.updatedAnalysis!,
+        }));
+      }
+      pushToast(outcome.notice);
+    } catch (err) {
+      setCwError(err instanceof Error ? err.message : 'Demo event simulation failed.');
+    }
+  };
+
+  const handleExploreChangeInWhatIf = (ctx: {
+    issueKey: string;
+    changeSummary: string;
+    observedRiskText: string;
+  }) => {
+    setSimChangeWatchAnchor({
+      ...ctx,
+      nonce: Date.now(),
+    });
+    setActivePage('simulator');
+    void handleSelectSimBaselineIssue(ctx.issueKey);
+  };
+
   if (!bootstrapped) {
     return (
       <div style={{ padding: 32, maxWidth: 960, margin: '0 auto' }}>
@@ -617,6 +853,7 @@ export const App: React.FC = () => {
         mode={mode}
         workspaceLabel={workspaceLabel}
         userLabel={userLabel}
+        changeWatchUnreadCount={currentChangeWatch.metrics.pendingReviews}
         onToggleMode={handleToggleMode}
       />
 
@@ -705,12 +942,33 @@ export const App: React.FC = () => {
               isSimulating={isSimulating}
               isLoadingBaseline={isAnalyzing}
               error={simError}
+              changeWatchAnchor={simChangeWatchAnchor}
+              onClearChangeWatchAnchor={() => setSimChangeWatchAnchor(null)}
               onSelectBaselineIssue={handleSelectSimBaselineIssue}
               onRunSimulation={handleRunWhatIfSimulation}
               onSaveScenario={handleSaveWhatIfScenario}
               onDeleteScenario={handleDeleteWhatIfScenario}
               onRequestCreateTask={(rec) => setPendingTaskRec(rec)}
               onLoadPay104Demo={handleLoadPay104Demo}
+            />
+          )}
+
+          {activePage === 'change-watch' && (
+            <ChangeWatchPage
+              mode={mode}
+              data={currentChangeWatch}
+              issues={currentIssues}
+              isLoading={cwLoading}
+              error={cwError}
+              onRefresh={handleRefreshChangeWatch}
+              onCreateWatch={handleCreateWatch}
+              onToggleWatch={handleToggleWatch}
+              onRemoveWatch={handleRemoveWatch}
+              onMarkNotification={handleMarkWatchNotification}
+              onRecheckIssueNow={handleRecheckWatchIssueNow}
+              onOpenImpactAnalysis={(key) => void handleSelectAndAnalyze(key, false, true)}
+              onExploreInWhatIf={handleExploreChangeInWhatIf}
+              onTriggerDemoEvent={handleTriggerDemoWatchEvent}
             />
           )}
 

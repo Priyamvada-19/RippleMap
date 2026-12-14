@@ -1,6 +1,8 @@
 import type {
   ActivityEvent,
   AnalysisHistoryItem,
+  ChangeWatchDashboardData,
+  ChangeWatchNotification,
   CreateTaskInput,
   CreateTaskResult,
   ImpactAnalysis,
@@ -8,6 +10,8 @@ import type {
   IssueSummaryItem,
   SavedWhatIfScenario,
   SettingsConfig,
+  WatchSubscription,
+  WatchType,
   WhatIfScenarioInput,
   WhatIfSimulationResult,
 } from '../types';
@@ -174,6 +178,40 @@ export async function deleteLiveWhatIfScenario(
   scenarioId: string
 ): Promise<SavedWhatIfScenario[]> {
   return callResolver<SavedWhatIfScenario[]>('deleteWhatIfScenario', { scenarioId });
+}
+
+export async function fetchLiveChangeWatchData(): Promise<ChangeWatchDashboardData> {
+  return callResolver<ChangeWatchDashboardData>('getChangeWatchData');
+}
+
+export async function createLiveWatch(input: {
+  watchType: WatchType;
+  targetKey: string;
+  targetLabel?: string;
+}): Promise<WatchSubscription> {
+  return callResolver<WatchSubscription>('createWatch', input);
+}
+
+export async function toggleLiveWatch(watchId: string, enabled: boolean): Promise<WatchSubscription> {
+  return callResolver<WatchSubscription>('toggleWatch', { watchId, enabled });
+}
+
+export async function removeLiveWatch(watchId: string): Promise<WatchSubscription[]> {
+  return callResolver<WatchSubscription[]>('removeWatch', { watchId });
+}
+
+export async function markLiveWatchNotification(
+  notificationId: string,
+  status: 'reviewed' | 'dismissed'
+): Promise<ChangeWatchNotification[]> {
+  return callResolver<ChangeWatchNotification[]>('markWatchNotification', {
+    notificationId,
+    status,
+  });
+}
+
+export async function refreshLiveWatchIssue(issueKey: string): Promise<ChangeWatchDashboardData> {
+  return callResolver<ChangeWatchDashboardData>('refreshWatchIssue', { issueKey });
 }
 
 export function openAtlassianUrl(url?: string, fallbackIssueKey?: string): void {

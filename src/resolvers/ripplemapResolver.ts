@@ -2,6 +2,8 @@ import Resolver from '@forge/resolver';
 import type {
   ActivityEvent,
   AnalysisHistoryItem,
+  ChangeWatchDashboardData,
+  ChangeWatchNotification,
   CreateTaskInput,
   CreateTaskResult,
   ImpactAnalysis,
@@ -9,9 +11,21 @@ import type {
   IssueSummaryItem,
   SavedWhatIfScenario,
   SettingsConfig,
+  WatchSubscription,
+  WatchType,
   WhatIfScenarioInput,
   WhatIfSimulationResult,
 } from '../models/index';
+import {
+  getUserChangeWatchDashboard,
+  runLiveWatchReassessmentNow,
+  setNotificationReviewStatus,
+} from '../services/change-watch/changeWatchService';
+import {
+  createWatchSubscription,
+  removeWatchSubscription,
+  setWatchEnabledState,
+} from '../services/change-watch/watchService';
 import { checkConfluenceHealth } from '../services/confluence/confluenceService';
 import { analyzeJiraIssueImpact } from '../services/impact-engine/impactEngine';
 import {
@@ -35,6 +49,7 @@ import {
   getSettings,
   saveAnalysis,
   saveSettings,
+  saveTenantCachedAnalysis,
   saveWhatIfScenario,
 } from '../storage/kvsStore';
 import {
@@ -79,7 +94,10 @@ export async function handleAnalyzeImpact(
 
     const settings = await getSettings();
     const analysis = await analyzeJiraIssueImpact(issueKey, settings, context?.cloudId);
-    await saveAnalysis(analysis);
+    await Promise.all([
+      saveAnalysis(analysis),
+      saveTenantCachedAnalysis(context?.cloudId, analysis),
+    ]);
     return ok(analysis);
   } catch (err) {
     return fail(`Impact analysis failed for ${issueKey}: ${safeErrorMessage(err)}`);
@@ -157,7 +175,7 @@ export async function handleGetIntegrationsHealth(context?: {
       id: 'rovo_agent',
       name: 'Rovo Impact Agent',
       status: 'manifest_configured',
-      detail: 'Manifest module rovo:agent (ripplemap-impact-agent) configured with 6 actions; verify inside Rovo.',
+      detail: 'Manifest module rovo:agent (ripplemap-impact-agent) configured with 9 actions (impact + Change Watch); verify inside Rovo.',
       lastCheckedAt: checkedAt,
       scopesRequired: ['read:jira-work', 'write:jira-work'],
     },
@@ -165,7 +183,7 @@ export async function handleGetIntegrationsHealth(context?: {
       id: 'rovo_mcp',
       name: 'Atlassian MCP Server',
       status: 'manifest_configured',
-      detail: 'Manifest module rovo:mcp (ripplemap-mcp-server) configured with 6 tools; verify in Rovo Studio / MCP client.',
+      detail: 'Manifest module rovo:mcp (ripplemap-mcp-server) configured with 9 tools (impact + Change Watch); verify in Rovo Studio / MCP client.',
       lastCheckedAt: checkedAt,
       scopesRequired: ['read:jira-work', 'write:jira-work'],
     },
@@ -336,4 +354,173 @@ resolver.define('deleteWhatIfScenario', async (req) => {
   return ok(updated);
 });
 
+interface WatchResolverContext {
+  cloudId?: string;
+  accountId?: string;
+  installContext?: string;
+}
+
+function resolveAccountOrFail(ctx?: WatchResolverContext): string {
+  if (!ctx?.accountId) {
+    throw new Error('Authenticated Atlassian user account is required for Change Watch.');
+  }
+  return ctx.accountId;
+}
+
+export async function handleGetChangeWatchData(
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeWatchDashboardData>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    const data = await getUserChangeWatchDashboard(context?.cloudId || context?.installContext, accountId);
+    return ok(data);
+  } catch (err) {
+    return fail(`Failed to load Change Watch data: ${safeErrorMessage(err)}`);
+  }
+}
+
+export async function handleCreateWatch(
+  payload: { watchType?: WatchType; targetKey?: string; targetLabel?: string },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<WatchSubscription>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    const created = await createWatchSubscription(
+      {
+        watchType: payload?.watchType === 'project' ? 'project' : 'issue',
+        targetKey: sanitizeText(payload?.targetKey, 40),
+        targetLabel: sanitizeText(payload?.targetLabel, 180),
+      },
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(created);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to create watch subscription'));
+  }
+}
+
+export async function handleToggleWatch(
+  payload: { watchId?: string; enabled?: boolean },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<WatchSubscription>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    if (!payload?.watchId) {
+      return fail('Watch ID is required.');
+    }
+    const updated = await setWatchEnabledState(
+      sanitizeText(payload.watchId, 100),
+      Boolean(payload.enabled),
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(updated);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to update watch subscription'));
+  }
+}
+
+export async function handleRemoveWatch(
+  payload: { watchId?: string },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<WatchSubscription[]>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    if (!payload?.watchId) {
+      return fail('Watch ID is required.');
+    }
+    const remaining = await removeWatchSubscription(
+      sanitizeText(payload.watchId, 100),
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(remaining);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to remove watch subscription'));
+  }
+}
+
+export async function handleMarkWatchNotification(
+  payload: { notificationId?: string; status?: 'reviewed' | 'dismissed' },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeWatchNotification[]>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    if (!payload?.notificationId) {
+      return fail('Notification ID is required.');
+    }
+    const nextStatus = payload.status === 'dismissed' ? 'dismissed' : 'reviewed';
+    const updated = await setNotificationReviewStatus(
+      context?.cloudId || context?.installContext,
+      accountId,
+      sanitizeText(payload.notificationId, 120),
+      nextStatus
+    );
+    return ok(updated);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to update notification'));
+  }
+}
+
+export async function handleRefreshWatchIssue(
+  payload: { issueKey?: string },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ChangeWatchDashboardData>> {
+  try {
+    const accountId = resolveAccountOrFail(context);
+    if (!isValidIssueKey(payload?.issueKey)) {
+      return fail('Provide a valid Jira issue key to refresh.');
+    }
+    const updated = await runLiveWatchReassessmentNow(
+      normalizeIssueKey(payload.issueKey),
+      context?.cloudId || context?.installContext,
+      accountId
+    );
+    return ok(updated);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to refresh Change Watch issue'));
+  }
+}
+
+resolver.define('getChangeWatchData', async (req) => {
+  return handleGetChangeWatchData(req.context as WatchResolverContext);
+});
+
+resolver.define('createWatch', async (req) => {
+  return handleCreateWatch(
+    (req.payload ?? {}) as { watchType?: WatchType; targetKey?: string; targetLabel?: string },
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('toggleWatch', async (req) => {
+  return handleToggleWatch(
+    (req.payload ?? {}) as { watchId?: string; enabled?: boolean },
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('removeWatch', async (req) => {
+  return handleRemoveWatch(
+    (req.payload ?? {}) as { watchId?: string },
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('markWatchNotification', async (req) => {
+  return handleMarkWatchNotification(
+    (req.payload ?? {}) as { notificationId?: string; status?: 'reviewed' | 'dismissed' },
+    req.context as WatchResolverContext
+  );
+});
+
+resolver.define('refreshWatchIssue', async (req) => {
+  return handleRefreshWatchIssue(
+    (req.payload ?? {}) as { issueKey?: string },
+    req.context as WatchResolverContext
+  );
+});
+
 export const resolverHandler = resolver.getDefinitions();
+

@@ -69,6 +69,20 @@ modules:
         - retrieve-related-documentation
         - generate-remediation-plan
         - create-remediation-issue
+        - get-change-watch-alerts
+        - get-watch-subscriptions
+        - summarize-project-changes
+
+  trigger:
+    - key: change-watch-trigger
+      function: change-watch-handler
+      events:
+        - avi:jira:updated:issue
+        - avi:jira:created:issue
+        - avi:jira:created:issuelink
+        - avi:jira:deleted:issuelink
+      filter:
+        ignoreSelf: true
 
   action:
     - key: analyze-change-impact
@@ -189,6 +203,53 @@ modules:
           required: true
           description: Must be true only after the user explicitly confirmed task creation.
 
+    - key: get-change-watch-alerts
+      name: Get Change Watch Alerts
+      function: cw-get-alerts
+      actionVerb: GET
+      description: >-
+        Retrieves the authenticated user's proactive Change Watch alerts,
+        recent watched-issue risk increases, and newly detected dependency shifts.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: false
+          description: Optional Jira issue key to filter Change Watch alerts.
+        onlyAttentionRequired:
+          title: Only Attention Required
+          type: boolean
+          required: false
+          description: When true, returns only unread alerts or risk/dependency changes.
+
+    - key: get-watch-subscriptions
+      name: Get Watch Subscriptions
+      function: cw-get-watches
+      actionVerb: GET
+      description: >-
+        Lists the Jira issues and projects actively monitored in Change Watch
+        for the current user.
+      inputs:
+        watchType:
+          title: Watch Type
+          type: string
+          required: false
+          description: Optional filter ('issue' or 'project').
+
+    - key: summarize-project-changes
+      name: Summarize Project Changes
+      function: cw-project-summary
+      actionVerb: GET
+      description: >-
+        Summarizes recent Change Watch updates, risk score deltas, and unread
+        review notifications for a Jira project key.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          type: string
+          required: true
+          description: The Jira project key to summarize (e.g., PAYMENTS).
+
   rovo:mcp:
     - key: ripplemap-mcp-server
       name: RippleMap Change Impact MCP
@@ -199,10 +260,15 @@ modules:
         - retrieve-related-documentation
         - generate-remediation-plan
         - create-remediation-issue
+        - get-change-watch-alerts
+        - get-watch-subscriptions
+        - summarize-project-changes
 
   function:
     - key: ripplemap-resolver
       handler: index.handler
+    - key: change-watch-handler
+      handler: index.changeWatchTrigger
     - key: action-analyze-impact
       handler: index.actionAnalyzeImpact
     - key: get-impact-entities
@@ -215,6 +281,12 @@ modules:
       handler: index.actionRemediationPlan
     - key: create-remed-issue
       handler: index.actionCreateRemediationIssue
+    - key: cw-get-alerts
+      handler: index.actionGetChangeWatchAlerts
+    - key: cw-get-watches
+      handler: index.actionGetWatchSubscriptions
+    - key: cw-project-summary
+      handler: index.actionSummarizeProjectChanges
 
 resources:
   - key: ripplemap-ui

@@ -1,3 +1,5 @@
+import { getUserChangeWatchDashboard } from '../services/change-watch/changeWatchService';
+import { listUserWatches } from '../services/change-watch/watchService';
 import { analyzeJiraIssueImpact } from '../services/impact-engine/impactEngine';
 import { createJiraTask } from '../services/jira/jiraService';
 import { appendActivity, getSettings, saveAnalysis } from '../storage/kvsStore';
@@ -316,3 +318,166 @@ export async function actionCreateRemediationIssue(
 
   return result;
 }
+
+export async function actionGetChangeWatchAlerts(
+  payload: { issueKey?: string; onlyAttentionRequired?: boolean },
+  context?: ActionContext
+) {
+  const accountId = resolveAccountId(context);
+  const cloudId = resolveCloudId(context);
+  if (!accountId) {
+    return {
+      status: 'error',
+      message: 'Authenticated Atlassian account context is required to read your Change Watch alerts.',
+    };
+  }
+
+  try {
+    const dashboard = await getUserChangeWatchDashboard(cloudId, accountId);
+    const issueFilter =
+      payload?.issueKey && isValidIssueKey(payload.issueKey)
+        ? normalizeIssueKey(payload.issueKey)
+        : undefined;
+
+    const matchingChanges = dashboard.changes
+      .filter((c) => (!issueFilter || c.issueKey === issueFilter))
+      .filter((c) =>
+        payload?.onlyAttentionRequired
+          ? ['risk_increased', 'new_dependency', 'first_assessment', 'failed'].includes(
+              c.impactStatus
+            )
+          : true
+      )
+      .slice(0, 12);
+
+    const matchingNotifications = dashboard.notifications
+      .filter((n) => (!issueFilter || n.issueKey === issueFilter))
+      .filter((n) => (payload?.onlyAttentionRequired ? n.status === 'unread' : true))
+      .slice(0, 12);
+
+    return {
+      metrics: dashboard.metrics,
+      unreadNotifications: matchingNotifications,
+      recentChanges: matchingChanges.map((c) => ({
+        issueKey: c.issueKey,
+        summary: c.issueSummary,
+        projectKey: c.projectKey,
+        impactStatus: c.impactStatus,
+        detectedAt: c.detectedAt,
+        changedFields: c.changedFields,
+        riskDelta: c.comparison?.riskDelta,
+        newRiskScore: c.comparison?.newRiskScore,
+        newRiskLevel: c.comparison?.newRiskLevel,
+        isFirstAssessment: c.comparison?.isFirstAssessment,
+        newlyDetectedDependencies: c.comparison?.newlyDetectedDependencies ?? [],
+        removedDependencies: c.comparison?.removedDependencies ?? [],
+        evidence: c.evidenceSummaries.slice(0, 3),
+      })),
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      message: `Unable to retrieve Change Watch alerts: ${safeErrorMessage(err)}`,
+    };
+  }
+}
+
+export async function actionGetWatchSubscriptions(
+  payload: { watchType?: 'issue' | 'project' },
+  context?: ActionContext
+) {
+  const accountId = resolveAccountId(context);
+  const cloudId = resolveCloudId(context);
+  if (!accountId) {
+    return {
+      status: 'error',
+      message: 'Authenticated Atlassian account context is required to list your watch subscriptions.',
+    };
+  }
+
+  try {
+    const watches = await listUserWatches(cloudId, accountId, {
+      watchType:
+        payload?.watchType === 'issue' || payload?.watchType === 'project'
+          ? payload.watchType
+          : undefined,
+    });
+    return {
+      totalWatches: watches.length,
+      activeCount: watches.filter((w) => w.enabled).length,
+      watches: watches.map((w) => ({
+        watchType: w.watchType,
+        targetKey: w.targetKey,
+        targetLabel: w.targetLabel,
+        enabled: w.enabled,
+        lastProcessedEventAt: w.lastProcessedEventAt,
+        lastAnalysisAt: w.lastAnalysisAt,
+      })),
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      message: `Unable to list watch subscriptions: ${safeErrorMessage(err)}`,
+    };
+  }
+}
+
+export async function actionSummarizeProjectChanges(
+  payload: { projectKey?: string },
+  context?: ActionContext
+) {
+  const accountId = resolveAccountId(context);
+  const cloudId = resolveCloudId(context);
+  if (!accountId) {
+    return {
+      status: 'error',
+      message: 'Authenticated Atlassian account context is required to summarize project changes.',
+    };
+  }
+
+  if (!isValidProjectKey(payload?.projectKey)) {
+    return {
+      status: 'error',
+      message: `Invalid Jira project key: "${sanitizeText(payload?.projectKey, 30)}".`,
+    };
+  }
+  const projectKey = payload.projectKey!.trim().toUpperCase();
+
+  try {
+    const dashboard = await getUserChangeWatchDashboard(cloudId, accountId);
+    const projectChanges = dashboard.changes.filter((c) => c.projectKey === projectKey);
+    const projectNotifications = dashboard.notifications.filter(
+      (n) => n.projectKey === projectKey && n.status === 'unread'
+    );
+    const projectWatches = dashboard.watches.filter(
+      (w) => w.targetKey === projectKey || w.projectKey === projectKey
+    );
+
+    return {
+      projectKey,
+      watchedTargetsCount: projectWatches.length,
+      totalRecordedChanges: projectChanges.length,
+      unreadAlertsCount: projectNotifications.length,
+      riskIncreasesCount: projectChanges.filter((c) => (c.comparison?.riskDelta ?? 0) > 0).length,
+      changes: projectChanges.slice(0, 10).map((c) => ({
+        issueKey: c.issueKey,
+        summary: c.issueSummary,
+        detectedAt: c.detectedAt,
+        impactStatus: c.impactStatus,
+        changedFields: c.changedFields,
+        riskDelta: c.comparison?.riskDelta,
+        newRiskScore: c.comparison?.newRiskScore,
+        newRiskLevel: c.comparison?.newRiskLevel,
+        newlyDetectedDependencies: c.comparison?.newlyDetectedDependencies ?? [],
+        evidence: c.evidenceSummaries.slice(0, 2),
+      })),
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      projectKey,
+      message: `Unable to summarize changes for project ${projectKey}: ${safeErrorMessage(err)}`,
+    };
+  }
+}
+

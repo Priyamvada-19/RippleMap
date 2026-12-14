@@ -27,14 +27,20 @@ export interface JiraProjectDetails {
 const ISSUE_FIELDS =
   'summary,description,issuetype,status,priority,project,assignee,reporter,components,fixVersions,labels,duedate,updated,created,parent,subtasks,issuelinks';
 
+export type ForgeAuthMode = 'user' | 'app';
+
+function getJiraClient(authMode: ForgeAuthMode = 'user') {
+  return authMode === 'app' ? api.asApp() : api.asUser();
+}
+
 export function buildBrowseUrl(siteBaseUrl: string | undefined, issueKey: string): string | undefined {
   if (!siteBaseUrl) return undefined;
   return `${siteBaseUrl.replace(/\/$/, '')}/browse/${issueKey}`;
 }
 
-export async function getSiteBaseUrl(): Promise<string | undefined> {
+export async function getSiteBaseUrl(authMode: ForgeAuthMode = 'user'): Promise<string | undefined> {
   try {
-    const res = await api.asUser().requestJira(route`/rest/api/3/serverInfo`);
+    const res = await getJiraClient(authMode).requestJira(route`/rest/api/3/serverInfo`);
     if (!res.ok) return undefined;
     const data = (await res.json()) as { baseUrl?: string };
     return data.baseUrl;
@@ -88,14 +94,17 @@ export async function checkJiraHealth(): Promise<IntegrationStatus> {
   }
 }
 
-export async function fetchIssueByKey(issueKey: string): Promise<JiraIssueRaw> {
+export async function fetchIssueByKey(
+  issueKey: string,
+  authMode: ForgeAuthMode = 'user'
+): Promise<JiraIssueRaw> {
   if (!isValidIssueKey(issueKey)) {
     throw new Error(`Invalid Jira issue key format: "${sanitizeText(issueKey, 40)}"`);
   }
   const normalized = normalizeIssueKey(issueKey);
-  const res = await api
-    .asUser()
-    .requestJira(route`/rest/api/3/issue/${normalized}?fields=${ISSUE_FIELDS}`);
+  const res = await getJiraClient(authMode).requestJira(
+    route`/rest/api/3/issue/${normalized}?fields=${ISSUE_FIELDS}`
+  );
 
   if (!res.ok) {
     const text = await res.text().catch(() => '');
@@ -104,13 +113,36 @@ export async function fetchIssueByKey(issueKey: string): Promise<JiraIssueRaw> {
   return (await res.json()) as JiraIssueRaw;
 }
 
-export async function fetchProjectDetails(projectKey: string): Promise<JiraProjectDetails | undefined> {
-  if (!isValidProjectKey(projectKey)) return undefined;
+export async function fetchIssueByIdOrKey(
+  issueIdOrKey: string,
+  authMode: ForgeAuthMode = 'user'
+): Promise<JiraIssueRaw> {
+  const raw = sanitizeText(issueIdOrKey, 40);
+  if (!raw || !(/^\d{1,18}$/.test(raw) || isValidIssueKey(raw))) {
+    throw new Error(`Invalid Jira issue ID or key: "${raw}"`);
+  }
+  const normalized = isValidIssueKey(raw) ? normalizeIssueKey(raw) : raw;
+  const res = await getJiraClient(authMode).requestJira(
+    route`/rest/api/3/issue/${normalized}?fields=${ISSUE_FIELDS}`
+  );
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Failed to fetch Jira issue ${normalized} (HTTP ${res.status}): ${sanitizeText(text, 200)}`);
+  }
+  return (await res.json()) as JiraIssueRaw;
+}
+
+export async function fetchProjectDetails(
+  projectKey: string,
+  authMode: ForgeAuthMode = 'user'
+): Promise<JiraProjectDetails | undefined> {
+  const cleanKey = sanitizeText(projectKey, 40);
+  if (!cleanKey || (!isValidProjectKey(cleanKey) && !/^\d{1,18}$/.test(cleanKey))) return undefined;
   try {
-    const normalized = projectKey.trim().toUpperCase();
-    const res = await api
-      .asUser()
-      .requestJira(route`/rest/api/3/project/${normalized}`);
+    const normalized = isValidProjectKey(cleanKey) ? cleanKey.toUpperCase() : cleanKey;
+    const res = await getJiraClient(authMode).requestJira(
+      route`/rest/api/3/project/${normalized}`
+    );
     if (!res.ok) return undefined;
     const data = (await res.json()) as {
       key: string;
@@ -142,9 +174,14 @@ export async function fetchProjectDetails(projectKey: string): Promise<JiraProje
   }
 }
 
-export async function searchRelatedIssuesByJql(jql: string, maxResults = 20): Promise<JiraIssueRaw[]> {
+export async function searchRelatedIssuesByJql(
+  jql: string,
+  maxResults = 20,
+  authMode: ForgeAuthMode = 'user'
+): Promise<JiraIssueRaw[]> {
   try {
-    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+    const client = getJiraClient(authMode);
+    const res = await client.requestJira(route`/rest/api/3/search/jql`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -172,11 +209,9 @@ export async function searchRelatedIssuesByJql(jql: string, maxResults = 20): Pr
 
     if (!res.ok) {
       // Fallback to classic /rest/api/3/search if search/jql is unavailable on tenant
-      const fallback = await api
-        .asUser()
-        .requestJira(
-          route`/rest/api/3/search?jql=${jql}&maxResults=${Math.min(30, Math.max(1, maxResults))}&fields=${ISSUE_FIELDS}`
-        );
+      const fallback = await client.requestJira(
+        route`/rest/api/3/search?jql=${jql}&maxResults=${Math.min(30, Math.max(1, maxResults))}&fields=${ISSUE_FIELDS}`
+      );
       if (!fallback.ok) return [];
       const fallbackData = (await fallback.json()) as { issues?: JiraIssueRaw[] };
       return fallbackData.issues ?? [];

@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Network,
   Plug,
+  Radar,
   Settings,
   ShieldAlert,
   User,
@@ -17,6 +18,7 @@ interface SidebarNavProps {
   mode: 'live' | 'demo';
   workspaceLabel: string;
   userLabel?: string;
+  changeWatchUnreadCount?: number;
   onToggleMode: () => void;
 }
 
@@ -24,6 +26,7 @@ const PRIMARY_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNo
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={16} /> },
   { id: 'explorer', label: 'Impact Explorer', icon: <Network size={16} /> },
   { id: 'simulator', label: 'What-if Simulator', icon: <FlaskConical size={16} /> },
+  { id: 'change-watch', label: 'Change Watch', icon: <Radar size={16} /> },
   { id: 'risk', label: 'Risk & Dependencies', icon: <ShieldAlert size={16} /> },
   { id: 'activity', label: 'Activity', icon: <Activity size={16} /> },
   { id: 'integrations', label: 'Integrations', icon: <Plug size={16} /> },
@@ -35,6 +38,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   mode,
   workspaceLabel,
   userLabel,
+  changeWatchUnreadCount = 0,
   onToggleMode,
 }) => {
   return (
@@ -65,7 +69,16 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
             aria-current={activePage === item.id ? 'page' : undefined}
           >
             {item.icon}
-            <span>{item.label}</span>
+            <span style={{ flex: 1 }}>{item.label}</span>
+            {item.id === 'change-watch' && changeWatchUnreadCount > 0 && (
+              <span
+                className="rm-badge rm-badge-critical"
+                style={{ padding: '0 6px', fontSize: 10.5, lineHeight: '16px' }}
+                title={`${changeWatchUnreadCount} unread Change Watch alert(s)`}
+              >
+                {changeWatchUnreadCount}
+              </span>
+            )}
           </button>
         ))}
       </nav>

@@ -476,3 +476,174 @@ export interface SavedWhatIfScenario {
     newlyAffectedCount: number;
   };
 }
+
+export type WatchType = 'issue' | 'project';
+
+export interface WatchSubscription {
+  watchId: string;
+  cloudId: string;
+  watchType: WatchType;
+  issueId?: string;
+  projectId?: string;
+  targetKey: string;
+  issueKey?: string;
+  projectKey?: string;
+  targetLabel?: string;
+  ownerAccountId: string;
+  createdAt: string;
+  enabled: boolean;
+  lastProcessedEventAt?: string;
+  lastAnalysisAt?: string;
+  targetUrl?: string;
+  mode: 'live' | 'demo';
+}
+
+export type ChangeCategory =
+  | 'structural'
+  | 'dependency'
+  | 'ownership'
+  | 'priority'
+  | 'workflow'
+  | 'documentation'
+  | 'general';
+
+export interface DetectedFieldChange {
+  field: string;
+  fieldId?: string;
+  category: ChangeCategory;
+  previousValue?: string;
+  newValue?: string;
+  significance: 'low' | 'medium' | 'high';
+}
+
+export interface ImpactComparisonDelta {
+  comparable: boolean;
+  isFirstAssessment: boolean;
+  previousAnalysisId?: string;
+  previousRiskScore?: number;
+  previousRiskLevel?: RiskLevel;
+  newRiskScore: number;
+  newRiskLevel: RiskLevel;
+  riskDelta?: number;
+  previousConfidenceScore?: number;
+  newConfidenceScore: number;
+  confidenceDelta?: number;
+  newlyDetectedDependencies: string[];
+  removedDependencies: string[];
+  changedRelationships: string[];
+  newlyAffectedTeams: string[];
+  changedRiskContributions: Array<{
+    factorId: string;
+    factorName: string;
+    previousWeighted?: number;
+    newWeighted: number;
+    delta?: number;
+  }>;
+  evidenceAvailabilityChanges: string[];
+}
+
+export type ChangeImpactStatus =
+  | 'queued'
+  | 'processing'
+  | 'reassessed'
+  | 'risk_increased'
+  | 'risk_decreased'
+  | 'new_dependency'
+  | 'first_assessment'
+  | 'unchanged'
+  | 'failed';
+
+export interface ChangeWatchEvidenceItem {
+  title: string;
+  summary: string;
+  verified: boolean;
+  sourceSystem: SourceSystem;
+  url?: string;
+}
+
+export interface ChangeWatchRecord {
+  changeId: string;
+  eventId: string;
+  cloudId: string;
+  eventType: string;
+  issueId?: string;
+  issueKey: string;
+  issueSummary: string;
+  projectId?: string;
+  projectKey: string;
+  issueUrl?: string;
+  actorAccountId?: string;
+  matchedWatchIds: string[];
+  watcherAccountIds: string[];
+  detectedAt: string;
+  processedAt?: string;
+  primaryCategory: ChangeCategory;
+  changedFields: DetectedFieldChange[];
+  impactStatus: ChangeImpactStatus;
+  comparison?: ImpactComparisonDelta;
+  evidenceIds: string[];
+  evidenceSummaries: ChangeWatchEvidenceItem[];
+  errorMessage?: string;
+  mode: 'live' | 'demo';
+}
+
+export interface ChangeWatchNotification {
+  notificationId: string;
+  changeId: string;
+  cloudId: string;
+  recipientAccountId: string;
+  issueKey: string;
+  projectKey: string;
+  title: string;
+  whyItMatters: string;
+  detectedChangeSummary: string;
+  supportingEvidence: ChangeWatchEvidenceItem[];
+  riskDelta?: number;
+  newRiskScore?: number;
+  newRiskLevel?: RiskLevel;
+  isFirstAssessment?: boolean;
+  issueUrl?: string;
+  status: 'unread' | 'reviewed' | 'dismissed';
+  createdAt: string;
+  reviewedAt?: string;
+  mode: 'live' | 'demo';
+}
+
+export type MonitoringActivityStage =
+  | 'event_received'
+  | 'processing_started'
+  | 'reassessment_completed'
+  | 'risk_increased'
+  | 'new_dependency_found'
+  | 'notification_created'
+  | 'processing_failed'
+  | 'event_skipped';
+
+export interface MonitoringActivityEvent {
+  id: string;
+  cloudId: string;
+  eventId?: string;
+  changeId?: string;
+  stage: MonitoringActivityStage;
+  issueKey?: string;
+  projectKey?: string;
+  title: string;
+  detail: string;
+  timestamp: string;
+  watcherAccountIds: string[];
+  mode: 'live' | 'demo';
+}
+
+export interface ChangeWatchDashboardData {
+  watches: WatchSubscription[];
+  changes: ChangeWatchRecord[];
+  notifications: ChangeWatchNotification[];
+  monitoringActivity: MonitoringActivityEvent[];
+  metrics: {
+    watchedIssues: number;
+    watchedProjects: number;
+    pendingReviews: number;
+    recentImpactChanges: number;
+  };
+}
+

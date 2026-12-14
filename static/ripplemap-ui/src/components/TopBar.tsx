@@ -24,6 +24,10 @@ const PAGE_META: Record<DashboardPage, { title: string; subtitle: string }> = {
     title: 'What-if Impact Simulator',
     subtitle: 'Understand the potential impact before making the change.',
   },
+  'change-watch': {
+    title: 'Change Watch',
+    subtitle: 'Catch the ripple before it spreads — proactive Jira change monitoring & impact alerts.',
+  },
   risk: {
     title: 'Risk & Dependencies',
     subtitle: 'Deterministic risk scoring breakdown, cross-team exposure, and unresolved blockers.',

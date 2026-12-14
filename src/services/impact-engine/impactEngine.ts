@@ -20,6 +20,7 @@ import {
   fetchProjectDetails,
   getSiteBaseUrl,
   searchRelatedIssuesByJql,
+  type ForgeAuthMode,
   type JiraProjectDetails,
 } from '../jira/jiraService';
 import { generateRecommendations } from '../recommendations/recommendationEngine';
@@ -926,10 +927,11 @@ export function buildImpactAnalysisFromData(
 export async function analyzeJiraIssueImpact(
   issueKey: string,
   settings: SettingsConfig = DEFAULT_SETTINGS,
-  cloudId?: string
+  cloudId?: string,
+  authMode: ForgeAuthMode = 'user'
 ): Promise<ImpactAnalysis> {
-  const siteBaseUrl = await getSiteBaseUrl();
-  const rootIssue = await fetchIssueByKey(issueKey);
+  const siteBaseUrl = await getSiteBaseUrl(authMode);
+  const rootIssue = await fetchIssueByKey(issueKey, authMode);
   const projectKey = rootIssue.fields.project?.key ?? rootIssue.key.split('-')[0];
 
   const linkedKeys = Array.from(
@@ -973,14 +975,14 @@ export async function analyzeJiraIssueImpact(
     confluenceResult,
     teamworkGraph,
   ] = await Promise.all([
-    fetchProjectDetails(projectKey),
+    fetchProjectDetails(projectKey, authMode),
     Promise.all(
       linkedKeys.map((k) =>
-        fetchIssueByKey(k).catch(() => null)
+        fetchIssueByKey(k, authMode).catch(() => null)
       )
     ).then((arr) => arr.filter((i): i is JiraIssueRaw => i !== null)),
     overlapJql && settings.includeInferredSignals
-      ? searchRelatedIssuesByJql(overlapJql, 10)
+      ? searchRelatedIssuesByJql(overlapJql, 10, authMode)
       : Promise.resolve([]),
     searchRelatedConfluenceDocs({
       issueKey: rootIssue.key,
@@ -989,10 +991,12 @@ export async function analyzeJiraIssueImpact(
       labels: rootLabels,
       limit: settings.confluenceSearchLimit,
       siteBaseUrl,
+      authMode,
     }),
     fetchTeamworkGraphContext({
       accountIds,
       cloudId,
+      authMode,
     }),
   ]);
 

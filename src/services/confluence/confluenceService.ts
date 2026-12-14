@@ -92,6 +92,7 @@ export async function searchRelatedConfluenceDocs(params: {
   labels: string[];
   limit?: number;
   siteBaseUrl?: string;
+  authMode?: 'user' | 'app';
 }): Promise<ConfluenceSearchResult> {
   const checkedAt = new Date().toISOString();
   const limit = Math.max(1, Math.min(12, params.limit ?? 6));
@@ -117,11 +118,13 @@ export async function searchRelatedConfluenceDocs(params: {
   const cql = `type = page AND (${textClauses})`;
 
   try {
-    const res = await api
-      .asUser()
-      .requestConfluence(route`/wiki/rest/api/search?cql=${cql}&limit=${limit}`, {
+    const client = params.authMode === 'app' ? api.asApp() : api.asUser();
+    const res = await client.requestConfluence(
+      route`/wiki/rest/api/search?cql=${cql}&limit=${limit}`,
+      {
         headers: { Accept: 'application/json' },
-      });
+      }
+    );
 
     if (res.status === 401 || res.status === 403) {
       return {
