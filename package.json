@@ -5,13 +5,15 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "npm --prefix static/ripplemap-ui run dev",
     "build": "npm run typecheck && npm run build:ui",
     "build:ui": "npm --prefix static/ripplemap-ui run build",
     "dev:ui": "npm --prefix static/ripplemap-ui run dev",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "npx --yes @forge/cli lint",
+    "lint:forge": "forge lint",
+    "lint": "npm run typecheck && npm run lint:forge",
     "setup": "npm install && npm --prefix static/ripplemap-ui install"
   },
   "dependencies": {

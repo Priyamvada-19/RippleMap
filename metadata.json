@@ -1,0 +1,5 @@
+{
+  "name": "RippleMap — Change Impact Intelligence",
+  "description": "Change Impact Intelligence workspace for inspecting cross-system Jira, Confluence, and Teamwork Graph dependencies, blast radius, and risk scoring.",
+  "requestFramePermissions": []
+}
