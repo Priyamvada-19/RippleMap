@@ -1,0 +1,30 @@
+{
+  "name": "ripplemap",
+  "version": "1.0.0",
+  "description": "RippleMap — AI-Powered Organizational Change Impact Intelligence for Atlassian Forge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "npm run typecheck && npm run build:ui",
+    "build:ui": "npm --prefix static/ripplemap-ui run build",
+    "dev:ui": "npm --prefix static/ripplemap-ui run dev",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "npx --yes @forge/cli lint",
+    "setup": "npm install && npm --prefix static/ripplemap-ui install"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.1",
+    "@forge/kvs": "^2.1.3",
+    "@forge/resolver": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

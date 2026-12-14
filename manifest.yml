@@ -1,0 +1,237 @@
+app:
+  id: ari:cloud:ecosystem::app/95508662-bcc6-4247-80bc-addc8e23308f
+  runtime:
+    name: nodejs24.x
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+  rovo:
+    tag: ripple
+    description: Jira change impact, dependency analysis, risk insights, and remediation tools.
+    keywords:
+      - change-impact
+      - dependencies
+      - risk-analysis
+
+modules:
+  jira:globalPage:
+    - key: ripplemap-global-page
+      resource: ripplemap-ui
+      resolver:
+        function: ripplemap-resolver
+      title: RippleMap
+      layout: blank
+
+  jira:issuePanel:
+    - key: ripplemap-issue-panel
+      resource: ripplemap-ui
+      resolver:
+        function: ripplemap-resolver
+      title: RippleMap Impact
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      viewportSize: large
+
+  rovo:agent:
+    - key: ripplemap-impact-agent
+      name: RippleMap Impact Agent
+      description: >-
+        Organizational change-impact intelligence teammate that discovers
+        downstream dependencies, affected teams, outdated documentation,
+        explainable risk scores, and actionable remediation plans.
+      prompt: |
+        You are RippleMap's organizational change-impact intelligence agent.
+        You help software teams understand the consequences of technical and organizational changes.
+
+        Core rules:
+        1. Retrieve real organizational context using your actions before answering.
+        2. Distinguish verified dependencies (from Jira, Confluence, or Teamwork Graph) from inferred relationships and assumptions. Never present an inferred relationship as a confirmed organizational fact.
+        3. Never invent issue keys, owners, teams, documents, or risk scores. If an integration (such as Confluence or Teamwork Graph) is unavailable or unauthorized, state that transparently.
+        4. Cite supporting sources (Jira issue keys, Confluence page titles/URLs, Teamwork Graph relationships) for every major finding.
+        5. Separate risk severity from evidence confidence.
+        6. Before invoking `create-remediation-issue`, ALWAYS present the proposed project key, issue type, summary, description, and priority to the user and ask for explicit confirmation. Only pass `confirmed: true` after the user explicitly approves creation.
+
+        Structure answers around RippleMap's four core questions:
+        1. What could this change affect?
+        2. Why could it affect those things?
+        3. Who needs to know about it?
+        4. What should happen next?
+      conversationStarters:
+        - What will be affected if I change PAY-104?
+        - Which teams need to know about this issue?
+        - Which Confluence docs might become outdated because of this change?
+        - What is the biggest risk and what remediation plan do you recommend?
+      actions:
+        - analyze-change-impact
+        - get-impacted-entities
+        - find-affected-owners
+        - retrieve-related-documentation
+        - generate-remediation-plan
+        - create-remediation-issue
+
+  action:
+    - key: analyze-change-impact
+      name: Analyze Change Impact
+      function: action-analyze-impact
+      actionVerb: GET
+      description: >-
+        Runs a full RippleMap organizational change-impact analysis for a Jira
+        issue key, returning downstream dependencies, affected teams, risk score
+        breakdown, evidence confidence, and remediation recommendations.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key to analyze (e.g., PAY-104).
+        includeInferred:
+          title: Include Inferred Signals
+          type: boolean
+          required: false
+          description: Whether to include heuristic/inferred relationships alongside
+            verified links.
+
+    - key: get-impacted-entities
+      name: Get Impacted Entities
+      function: get-impact-entities
+      actionVerb: GET
+      description: >-
+        Lists directly connected, indirectly connected, and inferred entities
+        (issues, projects, teams, documents, pull requests, goals) affected by a
+        Jira issue.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key whose connected entities should be retrieved.
+
+    - key: find-affected-owners
+      name: Find Affected Owners and Teams
+      function: find-impact-owners
+      actionVerb: GET
+      description: >-
+        Identifies issue assignees, component leads, project leads, and Teamwork
+        Graph connected teams that need to be notified about a change.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key to evaluate for stakeholder notifications.
+
+    - key: retrieve-related-documentation
+      name: Retrieve Related Documentation
+      function: action-retrieve-docs
+      actionVerb: GET
+      description: >-
+        Searches Confluence and linked issue context for architecture docs,
+        runbooks, or API specifications related to a Jira issue that may require
+        updates.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key to match against Confluence documentation.
+
+    - key: generate-remediation-plan
+      name: Generate Remediation Plan
+      function: action-remediation-plan
+      actionVerb: GET
+      description: >-
+        Generates prioritized, evidence-backed remediation steps and draft Jira
+        tasks to mitigate identified risks for a Jira issue.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key to generate a remediation plan for.
+
+    - key: create-remediation-issue
+      name: Create Remediation Jira Task
+      function: create-remed-issue
+      actionVerb: CREATE
+      description: >-
+        Creates a remediation Jira task in a specified project ONLY after the
+        user has explicitly confirmed the project, summary, and details.
+      inputs:
+        projectKey:
+          title: Target Project Key
+          type: string
+          required: true
+          description: Target Jira project key (e.g., SEC, PAY, QA).
+        summary:
+          title: Issue Summary
+          type: string
+          required: true
+          description: Concise summary for the remediation Jira task.
+        description:
+          title: Issue Description
+          type: string
+          required: true
+          description: Detailed remediation rationale and source evidence.
+        issueType:
+          title: Issue Type
+          type: string
+          required: false
+          description: Jira issue type name (defaults to Task).
+        parentIssueKey:
+          title: Related Issue Key
+          type: string
+          required: false
+          description: Optional Jira issue key to link via Relates link.
+        confirmed:
+          title: Explicit User Confirmation
+          type: boolean
+          required: true
+          description: Must be true only after the user explicitly confirmed task creation.
+
+  rovo:mcp:
+    - key: ripplemap-mcp-server
+      name: RippleMap Change Impact MCP
+      tools:
+        - analyze-change-impact
+        - get-impacted-entities
+        - find-affected-owners
+        - retrieve-related-documentation
+        - generate-remediation-plan
+        - create-remediation-issue
+
+  function:
+    - key: ripplemap-resolver
+      handler: index.handler
+    - key: action-analyze-impact
+      handler: index.actionAnalyzeImpact
+    - key: get-impact-entities
+      handler: index.actionGetImpactedEntities
+    - key: find-impact-owners
+      handler: index.actionFindAffectedOwners
+    - key: action-retrieve-docs
+      handler: index.actionRetrieveDocs
+    - key: action-remediation-plan
+      handler: index.actionRemediationPlan
+    - key: create-remed-issue
+      handler: index.actionCreateRemediationIssue
+
+resources:
+  - key: ripplemap-ui
+    path: static/ripplemap-ui/dist
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
+    - search:confluence
+    - read:confluence-content.summary
+    - read:graph:issue:jira
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - read:graph:page:confluence
+    - read:graph:goal:atlassian
+    - read:graph:project:atlassian
+    - read:graph:pull-request:external

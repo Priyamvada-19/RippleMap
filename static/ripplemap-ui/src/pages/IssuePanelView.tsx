@@ -1,0 +1,246 @@
+import React from 'react';
+import { ExternalLink, PlusCircle, RefreshCw } from 'lucide-react';
+import { RiskMeter } from '../components/RiskMeter';
+import { RiskBadge, TierBadge } from '../components/StatusBadge';
+import { openAtlassianUrl } from '../services/bridgeClient';
+import type { ImpactAnalysis, RecommendedAction } from '../types';
+
+interface IssuePanelViewProps {
+  issueKey: string;
+  mode: 'live' | 'demo';
+  analysis: ImpactAnalysis | null;
+  isAnalyzing: boolean;
+  error: string | null;
+  siteUrl?: string;
+  onAnalyze: (forceRefresh?: boolean) => void;
+  onRequestCreateTask: (rec: RecommendedAction) => void;
+  onToggleMode: () => void;
+}
+
+export const IssuePanelView: React.FC<IssuePanelViewProps> = ({
+  issueKey,
+  mode,
+  analysis,
+  isAnalyzing,
+  error,
+  siteUrl,
+  onAnalyze,
+  onRequestCreateTask,
+  onToggleMode,
+}) => {
+  const directDependencies = (analysis?.nodes ?? []).filter(
+    (n) => n.id !== `issue:${analysis?.rootIssue.key}` && n.tier === 'direct'
+  );
+
+  return (
+    <div className="rm-issue-panel">
+      <div className="rm-list-stack" style={{ gap: 10 }}>
+        {/* Header Bar */}
+        <div className="rm-card-compact">
+          <div className="rm-flex-between" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
+            <div className="rm-flex-center">
+              <div className="rm-brand-mark" style={{ width: 24, height: 24, background: 'var(--rm-primary)', border: 'none', color: '#FFFFFF' }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="3" fill="currentColor" />
+                  <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.8" strokeDasharray="3 2.5" />
+                </svg>
+              </div>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 13 }}>RippleMap Change Review</div>
+                <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>
+                  {issueKey || 'Current Issue'}
+                  {mode === 'demo' ? ' · DEMO DATA' : ''}
+                </div>
+              </div>
+            </div>
+            <div className="rm-flex-center">
+              <button
+                type="button"
+                className="rm-btn rm-btn-sm"
+                onClick={onToggleMode}
+              >
+                {mode === 'demo' ? 'Live' : 'Demo'}
+              </button>
+              <button
+                type="button"
+                className="rm-btn rm-btn-primary rm-btn-sm"
+                onClick={() => onAnalyze(true)}
+                disabled={isAnalyzing}
+              >
+                {isAnalyzing && <RefreshCw size={12} />}
+                {isAnalyzing ? 'Reviewing...' : 'Review downstream impact'}
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="rm-alert rm-alert-error" style={{ fontSize: 12, marginTop: 6 }}>
+              {error}
+            </div>
+          )}
+
+          {analysis && (
+            <div style={{ marginTop: 8 }}>
+              <RiskMeter risk={analysis.risk} compact />
+              <div style={{ fontSize: 12, color: 'var(--rm-text-secondary)', marginTop: 8 }}>
+                {analysis.fourQuestions.whatAffected}
+              </div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                  gap: 6,
+                  marginTop: 8,
+                }}
+              >
+                <div className="rm-card-compact" style={{ padding: '5px 6px', textAlign: 'center' }}>
+                  <div style={{ fontWeight: 700 }}>{analysis.stats.directCount}</div>
+                  <div className="rm-muted" style={{ fontSize: 10 }}>Direct</div>
+                </div>
+                <div className="rm-card-compact" style={{ padding: '5px 6px', textAlign: 'center' }}>
+                  <div style={{ fontWeight: 700 }}>{analysis.stats.indirectCount}</div>
+                  <div className="rm-muted" style={{ fontSize: 10 }}>Indirect</div>
+                </div>
+                <div className="rm-card-compact" style={{ padding: '5px 6px', textAlign: 'center' }}>
+                  <div style={{ fontWeight: 700 }}>{analysis.stats.inferredCount}</div>
+                  <div className="rm-muted" style={{ fontSize: 10 }}>Inferred</div>
+                </div>
+                <div className="rm-card-compact" style={{ padding: '5px 6px', textAlign: 'center' }}>
+                  <div style={{ fontWeight: 700 }}>{analysis.stats.affectedTeamsCount}</div>
+                  <div className="rm-muted" style={{ fontSize: 10 }}>Teams</div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {analysis && (
+          <>
+            {/* Potentially Impacted Teams */}
+            <div className="rm-card-compact">
+              <div style={{ fontWeight: 700, fontSize: 12.5, marginBottom: 6 }}>
+                Potentially impacted teams ({analysis.teams.length})
+              </div>
+              {analysis.teams.length === 0 ? (
+                <div className="rm-muted" style={{ fontSize: 12 }}>
+                  No additional teams identified.
+                </div>
+              ) : (
+                <div className="rm-flex-center" style={{ flexWrap: 'wrap', gap: 6 }}>
+                  {analysis.teams.map((t) => (
+                    <span key={t.id} className="rm-badge rm-badge-neutral">
+                      {t.name} ({t.verified ? 'Verified' : 'Inferred'})
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Direct Dependencies */}
+            <div className="rm-card-compact">
+              <div style={{ fontWeight: 700, fontSize: 12.5, marginBottom: 6 }}>
+                Direct dependencies ({directDependencies.length})
+              </div>
+              {directDependencies.length === 0 ? (
+                <div className="rm-muted" style={{ fontSize: 12 }}>
+                  No direct downstream dependencies found for {analysis.rootIssue.key}.
+                </div>
+              ) : (
+                <div className="rm-list-stack" style={{ gap: 6 }}>
+                  {directDependencies.slice(0, 5).map((node) => (
+                    <div
+                      key={node.id}
+                      style={{
+                        padding: '7px 9px',
+                        border: '1px solid var(--rm-border)',
+                        borderRadius: 6,
+                      }}
+                    >
+                      <div className="rm-flex-between" style={{ marginBottom: 2 }}>
+                        <strong style={{ fontSize: 12 }}>{node.key}</strong>
+                        <RiskBadge level={node.riskLevel} />
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--rm-text-secondary)', marginBottom: 4 }}>
+                        {node.impactExplanation}
+                      </div>
+                      <div className="rm-flex-between">
+                        <TierBadge tier={node.tier} verified={node.verified} />
+                        {node.url && (
+                          <button
+                            type="button"
+                            className="rm-btn rm-btn-ghost rm-btn-sm"
+                            style={{ padding: '2px 4px', fontSize: 11 }}
+                            onClick={() => openAtlassianUrl(node.url)}
+                          >
+                            <ExternalLink size={11} /> Open source
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Suggested Next Steps */}
+            <div className="rm-card-compact">
+              <div style={{ fontWeight: 700, fontSize: 12.5, marginBottom: 6 }}>
+                Suggested next steps ({analysis.recommendations.length})
+              </div>
+              <div className="rm-list-stack" style={{ gap: 6 }}>
+                {analysis.recommendations.slice(0, 4).map((rec) => (
+                  <div
+                    key={rec.id}
+                    style={{
+                      padding: '7px 9px',
+                      border: '1px solid var(--rm-border)',
+                      borderRadius: 6,
+                    }}
+                  >
+                    <div className="rm-flex-between" style={{ marginBottom: 2 }}>
+                      <strong style={{ fontSize: 12 }}>{rec.title}</strong>
+                      <span className="rm-badge rm-badge-primary">{rec.priority}</span>
+                    </div>
+                    <div className="rm-muted" style={{ fontSize: 11.5, marginBottom: 5 }}>
+                      {rec.explanation}
+                    </div>
+                    {rec.executedIssueKey ? (
+                      <div className="rm-alert rm-alert-success" style={{ padding: '4px 8px', fontSize: 11.5 }}>
+                        Created {rec.executedIssueKey}
+                      </div>
+                    ) : rec.canCreateJiraTask ? (
+                      <button
+                        type="button"
+                        className="rm-btn rm-btn-primary rm-btn-sm"
+                        onClick={() => onRequestCreateTask(rec)}
+                      >
+                        <PlusCircle size={12} />
+                        Create Jira Task
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Link guidance to full Impact Explorer */}
+            <div className="rm-card-compact rm-flex-between" style={{ background: 'var(--rm-surface-subtle)' }}>
+              <span className="rm-muted" style={{ fontSize: 11.5 }}>
+                Open <strong>Apps → RippleMap</strong> in Jira for the full interactive graph and risk breakdown.
+              </span>
+              {siteUrl && (
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-sm"
+                  onClick={() => openAtlassianUrl(`${siteUrl.replace(/\/$/, '')}/jira`)}
+                >
+                  <ExternalLink size={11} /> Jira Apps
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
