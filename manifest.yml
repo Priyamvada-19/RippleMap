@@ -9,7 +9,8 @@ app:
       required: false
   rovo:
     tag: ripple
-    description: Jira change impact, dependency analysis, risk insights, and remediation tools.
+    description: Jira change impact, dependency analysis, risk insights, and
+      remediation tools.
     keywords:
       - change-impact
       - dependencies
@@ -229,8 +230,8 @@ modules:
       function: cw-get-alerts
       actionVerb: GET
       description: >-
-        Retrieves the authenticated user's proactive Change Watch alerts,
-        recent watched-issue risk increases, and newly detected dependency shifts.
+        Retrieves the authenticated user's proactive Change Watch alerts, recent
+        watched-issue risk increases, and newly detected dependency shifts.
       inputs:
         issueKey:
           title: Jira Issue Key
@@ -398,6 +399,8 @@ resources:
 
 permissions:
   scopes:
+    - read:space:confluence
+    - write:page:confluence
     - read:jira-work
     - write:jira-work
     - read:jira-user
