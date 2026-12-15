@@ -294,6 +294,7 @@ export interface CreateTaskResult {
 export type DashboardPage =
   | 'overview'
   | 'explorer'
+  | 'readiness'
   | 'passports'
   | 'change-watch'
   | 'simulator'
@@ -744,5 +745,272 @@ export interface ConfluencePublishPreview {
   plainSummary: string;
   readiness: ConfluencePublishReadiness;
 }
+
+export interface ConfluencePageMatch {
+  id: string;
+  title: string;
+  spaceKey?: string;
+  spaceName?: string;
+  url?: string;
+  excerpt?: string;
+  lastModified?: string;
+  ownerName?: string;
+}
+
+export type ReadinessClassification =
+  | 'READY'
+  | 'AT_RISK'
+  | 'NOT_READY'
+  | 'INSUFFICIENT_DATA';
+
+export interface ReadinessRuleConfig {
+  blockOnCriticalPriorityUnresolved: boolean;
+  blockOnActiveBlockingLinks: boolean;
+  blockOnCriticalRiskScoreThreshold: number;
+  blockOnChangeWatchRiskEscalation: boolean;
+  blockOnChangesRequestedPassport: boolean;
+  blockOnReassessmentRequiredPassport: boolean;
+  requireApprovedPassportForHighRisk: boolean;
+  requireConfluenceDocumentation: boolean;
+  minimumEvidenceCoverageRatio: number;
+}
+
+export interface ReleaseProjectOption {
+  id?: string;
+  key: string;
+  name: string;
+  leadName?: string;
+}
+
+export interface ReleaseScopeVersion {
+  id?: string;
+  name: string;
+  description?: string;
+  releaseDate?: string;
+  released?: boolean;
+  archived?: boolean;
+  projectKey: string;
+  projectName?: string;
+}
+
+export interface ReleaseBlockingLinkInfo {
+  typeName: string;
+  direction: 'blocks' | 'blocked_by' | 'depends_on' | 'relates_to';
+  targetKey: string;
+  targetSummary?: string;
+  targetStatus?: string;
+  targetPriority?: string;
+  targetProjectKey?: string;
+  targetOwnerName?: string;
+  targetResolved?: boolean;
+  url?: string;
+}
+
+export interface ReleaseIssueDetail {
+  id: string;
+  key: string;
+  summary: string;
+  issueType: string;
+  status: string;
+  statusCategory?: string;
+  priority: string;
+  resolution?: string;
+  resolved: boolean;
+  assigneeAccountId?: string;
+  assigneeName?: string;
+  dueDate?: string;
+  updatedAt: string;
+  components: string[];
+  fixVersions: string[];
+  labels: string[];
+  parentKey?: string;
+  subtasks: Array<{
+    key: string;
+    summary?: string;
+    status?: string;
+    resolved: boolean;
+  }>;
+  blockingLinks: ReleaseBlockingLinkInfo[];
+  url?: string;
+}
+
+export type ReleaseReadinessDimension =
+  | 'issue_completion'
+  | 'dependency_readiness'
+  | 'risk_assessment'
+  | 'change_watch'
+  | 'change_review_passport'
+  | 'documentation_readiness'
+  | 'team_readiness';
+
+export interface ReleaseReadinessCriteriaFinding {
+  id: string;
+  dimension: ReleaseReadinessDimension;
+  severity: 'blocker' | 'concern' | 'info' | 'unavailable';
+  ruleId: string;
+  title: string;
+  detail: string;
+  sourceKeys: string[];
+  sourceUrls: string[];
+}
+
+export interface ReleaseReadinessRuleEvaluation {
+  ruleId: string;
+  description: string;
+  triggered: boolean;
+  outcome: 'READY' | 'AT_RISK' | 'NOT_READY' | 'INSUFFICIENT_DATA' | 'PASS';
+}
+
+export interface ReleaseReadinessEvidenceCoverage {
+  checkedSources: string[];
+  unavailableSources: Array<{ source: string; reason: string }>;
+  coverageRatio: number;
+  coveragePercent: number;
+  evidenceSourcesCount: number;
+  verifiedEvidenceCount: number;
+}
+
+export interface ReleaseReadinessDimensionSummary {
+  issueCompletion: {
+    totalIssues: number;
+    completedIssues: number;
+    unresolvedIssues: number;
+    openHighPriorityIssues: number;
+    incompleteDevelopmentTasks: number;
+    missingResolutionIssues: number;
+    incompleteSubtasksCount: number;
+  };
+  dependencyReadiness: {
+    totalLinkedDependencies: number;
+    blockingIssuesCount: number;
+    unresolvedDependenciesCount: number;
+    crossProjectDependencies: Array<{ projectKey: string; issueKeys: string[] }>;
+    externalTeamDependenciesCount: number;
+    missingDependencyReviews: number;
+  };
+  riskAssessment: {
+    analyzedIssuesCount: number;
+    highestRiskScore: number | null;
+    highestRiskLevel?: RiskLevel;
+    averageRiskScore: number | null;
+    highRiskItems: Array<{
+      issueKey: string;
+      score: number;
+      riskLevel: RiskLevel;
+      confidenceLevel: ConfidenceLevel;
+    }>;
+    criticalDependencyChains: string[];
+    recentRiskIncreasesCount: number;
+    missingEvidenceNotes: string[];
+    unresolvedRemediationCount: number;
+  };
+  changeWatch: {
+    monitoredIssuesCount: number;
+    recentChangesCount: number;
+    newlyDetectedDependenciesCount: number;
+    riskEscalationsCount: number;
+    pendingReassessmentsCount: number;
+    unprocessedOrFailedCount: number;
+    queuedEventsCount: number;
+    failedEventsCount: number;
+    items: Array<{
+      changeId: string;
+      issueKey: string;
+      impactStatus: ChangeImpactStatus;
+      riskDelta?: number;
+      detectedAt: string;
+      summary: string;
+      reviewRequired: boolean;
+    }>;
+  };
+  changeReviewPassports: {
+    totalPassportsForScope: number;
+    missingPassportIssueKeys: string[];
+    draftCount: number;
+    inReviewCount: number;
+    changesRequestedCount: number;
+    approvedCount: number;
+    verifiedCount: number;
+    requiringReassessmentCount: number;
+    outstandingDecisionCount: number;
+    passports: Array<{
+      passportId: string;
+      issueKey: string;
+      title: string;
+      workflowStatus: PassportWorkflowStatus;
+      requiresReassessment: boolean;
+      analysisVersion: number;
+      reviewersCount: number;
+      decisionsCount: number;
+    }>;
+  };
+  documentationReadiness: {
+    status: 'connected' | 'awaiting_authorization' | 'unavailable' | 'missing_docs';
+    detail: string;
+    checkedTerms: string[];
+    documents: Array<
+      ConfluencePageMatch & {
+        docRole:
+          | 'release_doc'
+          | 'technical_doc'
+          | 'runbook'
+          | 'test_plan'
+          | 'change_record'
+          | 'general';
+      }
+    >;
+  };
+  teamReadiness: {
+    affectedTeams: OrganizationTeam[];
+    outstandingOwners: string[];
+    unassignedIssueKeys: string[];
+    incompleteCrossTeamActionsCount: number;
+    inferredOwnershipCount: number;
+  };
+}
+
+export interface ReleaseReadinessReport {
+  reportId: string;
+  mode: 'live' | 'demo';
+  isDemoData: boolean;
+  projectKey: string;
+  projectName: string;
+  releaseName: string;
+  releaseVersion?: ReleaseScopeVersion;
+  assessedAt: string;
+  classification: ReadinessClassification;
+  classificationReason: string;
+  readinessSummary: string;
+  disclaimer: string;
+  overallRiskScore: number | null;
+  overallRiskLevel?: RiskLevel;
+  blockingConditions: ReleaseReadinessCriteriaFinding[];
+  nonBlockingConcerns: ReleaseReadinessCriteriaFinding[];
+  rulesEvaluated: ReleaseReadinessRuleEvaluation[];
+  evidenceCoverage: ReleaseReadinessEvidenceCoverage;
+  issues: ReleaseIssueDetail[];
+  dimensions: ReleaseReadinessDimensionSummary;
+  outstandingActions: Array<{
+    id: string;
+    title: string;
+    owner: string;
+    priority: 'Low' | 'Medium' | 'High' | 'Critical';
+    reason: string;
+    relatedKey?: string;
+    relatedUrl?: string;
+    canCreateJiraTask: boolean;
+    suggestedTask?: RecommendedAction['suggestedTask'];
+  }>;
+  recommendedNextSteps: string[];
+  sourceReferences: Array<{
+    key: string;
+    label: string;
+    system: SourceSystem;
+    verified: boolean;
+    url?: string;
+  }>;
+  formattedReport: string;
+}
+
 
 

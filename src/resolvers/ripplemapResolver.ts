@@ -16,6 +16,10 @@ import type {
   PassportDashboardData,
   PassportSourceOrigin,
   PassportWorkflowStatus,
+  ReadinessRuleConfig,
+  ReleaseProjectOption,
+  ReleaseReadinessReport,
+  ReleaseScopeVersion,
   SavedWhatIfScenario,
   SettingsConfig,
   WatchSubscription,
@@ -60,6 +64,11 @@ import {
   listRecentWorkspaceIssues,
 } from '../services/jira/jiraService';
 import { runLiveWhatIfSimulation } from '../services/simulator/whatIfService';
+import {
+  assessLiveReleaseReadiness,
+  listLiveProjectsForReleaseReadiness,
+  listLiveProjectVersionsForReleaseReadiness,
+} from '../services/release-readiness/releaseReadinessService';
 import { checkTeamworkGraphHealth } from '../services/teamwork-graph/teamworkGraphService';
 import {
   appendActivity,
@@ -198,7 +207,7 @@ export async function handleGetIntegrationsHealth(context?: {
       id: 'rovo_agent',
       name: 'Rovo Impact Agent',
       status: 'manifest_configured',
-      detail: 'Manifest module rovo:agent (ripplemap-impact-agent) configured with 9 actions (impact + Change Watch); verify inside Rovo.',
+      detail: 'Manifest module rovo:agent (ripplemap-impact-agent) configured with 12 actions + release-readiness skill (impact, Change Watch, Release Readiness); verify inside Rovo.',
       lastCheckedAt: checkedAt,
       scopesRequired: ['read:jira-work', 'write:jira-work'],
     },
@@ -206,7 +215,7 @@ export async function handleGetIntegrationsHealth(context?: {
       id: 'rovo_mcp',
       name: 'Atlassian MCP Server',
       status: 'manifest_configured',
-      detail: 'Manifest module rovo:mcp (ripplemap-mcp-server) configured with 9 tools (impact + Change Watch); verify in Rovo Studio / MCP client.',
+      detail: 'Manifest module rovo:mcp (ripplemap-mcp-server) configured with 12 tools (impact, Change Watch, Release Readiness); verify in Rovo Studio / MCP client.',
       lastCheckedAt: checkedAt,
       scopesRequired: ['read:jira-work', 'write:jira-work'],
     },
@@ -936,6 +945,87 @@ resolver.define('previewPassportConfluence', async (req) => {
 resolver.define('publishPassportToConfluence', async (req) => {
   return handlePublishPassportToConfluence(
     (req.payload ?? {}) as Parameters<typeof handlePublishPassportToConfluence>[0],
+    req.context as WatchResolverContext
+  );
+});
+
+// ============================================================
+// Release Readiness Resolvers
+// ============================================================
+
+export async function handleListReleaseProjects(): Promise<
+  ResolverResponse<{ projects: ReleaseProjectOption[]; error?: string }>
+> {
+  try {
+    const res = await listLiveProjectsForReleaseReadiness('user');
+    return ok(res);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to list Jira projects.'));
+  }
+}
+
+export async function handleListProjectVersions(payload: {
+  projectKey?: string;
+}): Promise<ResolverResponse<{ versions: ReleaseScopeVersion[]; projectName?: string; error?: string }>> {
+  if (!isValidProjectKey(payload?.projectKey)) {
+    return fail('Provide a valid Jira project key (e.g., PAYMENTS).');
+  }
+  try {
+    const res = await listLiveProjectVersionsForReleaseReadiness(
+      payload.projectKey!.trim().toUpperCase(),
+      'user'
+    );
+    return ok(res);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Failed to list project versions.'));
+  }
+}
+
+export async function handleAssessReleaseReadiness(
+  payload: {
+    projectKey?: string;
+    releaseName?: string;
+    ruleConfig?: Partial<ReadinessRuleConfig>;
+  },
+  context?: WatchResolverContext
+): Promise<ResolverResponse<ReleaseReadinessReport>> {
+  if (!isValidProjectKey(payload?.projectKey)) {
+    return fail('Please provide a valid Jira project key (e.g., PAYMENTS).');
+  }
+  const releaseName = sanitizeText(payload?.releaseName, 140);
+  if (!releaseName) {
+    return fail('Please select or enter a release / Fix Version name.');
+  }
+  try {
+    const report = await assessLiveReleaseReadiness({
+      projectKey: payload.projectKey!.trim().toUpperCase(),
+      releaseName,
+      ruleConfig: payload?.ruleConfig,
+      cloudId: context?.cloudId || context?.installContext,
+      accountId: context?.accountId,
+      authMode: 'user',
+    });
+    return ok(report);
+  } catch (err) {
+    return fail(safeErrorMessage(err, 'Release readiness assessment failed.'));
+  }
+}
+
+resolver.define('listReleaseProjects', async () => {
+  return handleListReleaseProjects();
+});
+
+resolver.define('listProjectVersions', async (req) => {
+  return handleListProjectVersions((req.payload ?? {}) as { projectKey?: string });
+});
+
+resolver.define('assessReleaseReadiness', async (req) => {
+  return handleAssessReleaseReadiness(
+    (req.payload ?? {}) as {
+      projectKey?: string;
+      releaseName?: string;
+      ruleConfig?: Partial<ReadinessRuleConfig>;
+    },
     req.context as WatchResolverContext
   );
 });

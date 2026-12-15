@@ -9,6 +9,7 @@ import {
   GitBranch,
   Layers,
   Play,
+  Rocket,
   Search,
   ShieldAlert,
 } from 'lucide-react';
@@ -229,14 +230,24 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
               Verify any Jira issue and trace its connected dependencies, teams, Confluence docs, and operational risks.
             </div>
           </div>
-          <button
-            type="button"
-            className="rm-btn rm-btn-sm"
-            onClick={onExploreSample}
-          >
-            <Play size={13} />
-            Explore sample scenario
-          </button>
+          <div className="rm-flex-center" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className="rm-btn rm-btn-sm"
+              onClick={() => onNavigate('readiness')}
+            >
+              <Rocket size={13} />
+              Release Readiness
+            </button>
+            <button
+              type="button"
+              className="rm-btn rm-btn-sm"
+              onClick={onExploreSample}
+            >
+              <Play size={13} />
+              Explore sample scenario
+            </button>
+          </div>
         </div>
 
         <form

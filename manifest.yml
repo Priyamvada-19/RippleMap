@@ -41,27 +41,28 @@ modules:
         downstream dependencies, affected teams, outdated documentation,
         explainable risk scores, and actionable remediation plans.
       prompt: |
-        You are RippleMap's organizational change-impact intelligence agent.
-        You help software teams understand the consequences of technical and organizational changes.
+        You are RippleMap's organizational change-impact and release-readiness intelligence agent.
+        You help software teams understand change consequences and evaluate whether software releases are ready for production.
 
         Core rules:
-        1. Retrieve real organizational context using your actions before answering.
-        2. Distinguish verified dependencies (from Jira, Confluence, or Teamwork Graph) from inferred relationships and assumptions. Never present an inferred relationship as a confirmed organizational fact.
-        3. Never invent issue keys, owners, teams, documents, or risk scores. If an integration (such as Confluence or Teamwork Graph) is unavailable or unauthorized, state that transparently.
-        4. Cite supporting sources (Jira issue keys, Confluence page titles/URLs, Teamwork Graph relationships) for every major finding.
-        5. Separate risk severity from evidence confidence.
-        6. Before invoking `create-remediation-issue`, ALWAYS present the proposed project key, issue type, summary, description, and priority to the user and ask for explicit confirmation. Only pass `confirmed: true` after the user explicitly approves creation.
+        1. Retrieve real organizational context using your actions before answering. Confirm both Jira projectKey and releaseName before assessing release readiness.
+        2. Distinguish verified dependencies (from Jira, Confluence, or Teamwork Graph) from inferred relationships and assumptions. Never present an inferred relationship or inferred ownership as a confirmed organizational fact.
+        3. Never invent issue keys, versions, owners, teams, documents, Change Watch records, Passports, risk scores, or readiness classifications. Report inaccessible or unauthorized integrations transparently in Evidence Coverage, and never treat inaccessible Confluence docs as missing docs.
+        4. Never count queued or processing Change Watch events as analyzed changes. Never claim READY guarantees a successful production deployment.
+        5. Separate deterministic Risk Severity from Evidence Confidence and Evidence Coverage.
+        6. Operate read-only by default. Before invoking `create-remediation-issue`, ALWAYS present the proposed project key, issue type, summary, description, and priority to the user and ask for explicit confirmation. Only pass `confirmed: true` after the user explicitly approves creation.
 
-        Structure answers around RippleMap's four core questions:
-        1. What could this change affect?
-        2. Why could it affect those things?
-        3. Who needs to know about it?
-        4. What should happen next?
+        Structure change-impact answers around RippleMap's four core questions (What could this change affect? Why? Who needs to know? What next?) and use the `release-readiness` skill 10-section report for release assessments.
       conversationStarters:
+        - Is the Payments release ready?
+        - What is blocking the Payment Platform v2.4 release?
+        - Which Change Review Passports are still incomplete for this release?
+        - Have any Change Watch alerts increased risk for this release?
+        - Which teams or Confluence docs need attention before deployment?
+        - What remediation tasks should we create before shipping?
         - What will be affected if I change PAY-104?
-        - Which teams need to know about this issue?
-        - Which Confluence docs might become outdated because of this change?
-        - What is the biggest risk and what remediation plan do you recommend?
+      skills:
+        - release-readiness
       actions:
         - analyze-change-impact
         - get-impacted-entities
@@ -72,6 +73,26 @@ modules:
         - get-change-watch-alerts
         - get-watch-subscriptions
         - summarize-project-changes
+        - get-release-issues
+        - get-review-passport-status
+        - calculate-release-readiness
+
+  rovo:skill:
+    - key: release-readiness
+      source:
+        dir: skills/release-readiness
+      dependencies:
+        tools:
+          - get-release-issues
+          - calculate-release-readiness
+          - analyze-change-impact
+          - get-impacted-entities
+          - find-affected-owners
+          - retrieve-related-documentation
+          - get-change-watch-alerts
+          - summarize-project-changes
+          - get-review-passport-status
+          - generate-remediation-plan
 
   trigger:
     - key: change-watch-trigger
@@ -250,6 +271,80 @@ modules:
           required: true
           description: The Jira project key to summarize (e.g., PAYMENTS).
 
+    - key: get-release-issues
+      name: Get Release Scoped Issues
+      function: rr-get-issues
+      actionVerb: GET
+      description: >-
+        Retrieves Jira issues scoped to a specific project key and Fix Version
+        release, including status, resolution, priority, assignee, subtasks,
+        and blocking links.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          type: string
+          required: true
+          description: The Jira project key (e.g., PAYMENTS).
+        releaseName:
+          title: Release / Fix Version Name
+          type: string
+          required: true
+          description: Exact Jira Fix Version name (e.g., Payment Platform v2.4).
+
+    - key: get-review-passport-status
+      name: Get Change Review Passport Status
+      function: rr-passport-status
+      actionVerb: GET
+      description: >-
+        Retrieves Change Review Passport workflow statuses, pending decisions,
+        reassessment flags, and missing high-priority coverage for a release.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          type: string
+          required: false
+          description: Optional Jira project key to filter passports.
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: false
+          description: Optional Jira issue key to inspect.
+        releaseName:
+          title: Release / Fix Version Name
+          type: string
+          required: false
+          description: Optional Fix Version name to filter release-scoped passports.
+
+    - key: calculate-release-readiness
+      name: Calculate Release Readiness
+      function: rr-calc-readiness
+      actionVerb: GET
+      description: >-
+        Runs RippleMap's deterministic 7-dimension Release Readiness evaluation
+        for a Jira project and Fix Version, returning classification, blockers,
+        evidence coverage, and formatted report.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          type: string
+          required: true
+          description: The Jira project key (e.g., PAYMENTS).
+        releaseName:
+          title: Release / Fix Version Name
+          type: string
+          required: true
+          description: Exact Jira Fix Version name (e.g., Payment Platform v2.4).
+        requireConfluenceDocumentation:
+          title: Require Confluence Documentation
+          type: boolean
+          required: false
+          description: Optional rule override to block release when Confluence docs are missing.
+        requireApprovedPassportForHighRisk:
+          title: Require Approved Passport For High Risk
+          type: boolean
+          required: false
+          description: Optional rule to flag missing passports on High/Critical issues.
+
   rovo:mcp:
     - key: ripplemap-mcp-server
       name: RippleMap Change Impact MCP
@@ -263,6 +358,9 @@ modules:
         - get-change-watch-alerts
         - get-watch-subscriptions
         - summarize-project-changes
+        - get-release-issues
+        - get-review-passport-status
+        - calculate-release-readiness
 
   function:
     - key: ripplemap-resolver
@@ -287,6 +385,12 @@ modules:
       handler: index.actionGetWatchSubscriptions
     - key: cw-project-summary
       handler: index.actionSummarizeProjectChanges
+    - key: rr-get-issues
+      handler: index.actionGetReleaseIssues
+    - key: rr-passport-status
+      handler: index.actionGetReviewPassportStatus
+    - key: rr-calc-readiness
+      handler: index.actionCalculateReleaseReadiness
 
 resources:
   - key: ripplemap-ui

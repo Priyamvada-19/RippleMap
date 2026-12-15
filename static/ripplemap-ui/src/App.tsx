@@ -15,6 +15,8 @@ import {
   DEMO_INTEGRATIONS,
   DEMO_ISSUES,
   DEMO_PASSPORTS_INITIAL,
+  DEMO_RELEASE_PROJECTS,
+  DEMO_RELEASE_VERSIONS,
   DEMO_SAVED_SCENARIOS,
   DEMO_WHATIF_DEFAULT_SCENARIO,
 } from './demo/sampleOrg';
@@ -23,14 +25,17 @@ import { ChangeWatchPage } from './features/change-watch/ChangeWatchPage';
 import { OverviewPage } from './features/dashboard/OverviewPage';
 import { ImpactExplorerPage } from './features/impact-explorer/ImpactExplorerPage';
 import { ChangeReviewPassportsPage } from './features/passports/ChangeReviewPassportsPage';
+import { ReleaseReadinessPage } from './features/readiness/ReleaseReadinessPage';
 import { RiskAnalysisPage } from './features/risk-analysis/RiskAnalysisPage';
 import { WhatIfSimulatorPage } from './features/what-if/WhatIfSimulatorPage';
 import { IntegrationsPage } from './pages/IntegrationsPage';
 import { IssuePanelView } from './pages/IssuePanelView';
 import { SettingsPage } from './pages/SettingsPage';
 import {
+  assessLiveReleaseReadiness,
   assignLivePassportReviewerRecord,
   attachLiveWhatIfToPassportRecord,
+  checkRovoEnabled,
   clearLiveHistoryCache,
   createLiveJiraTask,
   createLivePassportRecord,
@@ -42,6 +47,8 @@ import {
   fetchLiveChangeWatchData,
   fetchLiveConfluenceSpaces,
   fetchLivePassports,
+  fetchLiveProjectVersions,
+  fetchLiveReleaseProjects,
   fetchLiveSavedScenarios,
   markLiveWatchNotification,
   previewLiveConfluenceExport,
@@ -80,6 +87,7 @@ import {
   transitionDemoPassportStatus,
   updateDemoPassportDraft,
 } from './services/passportClient';
+import { runDemoReleaseReadiness } from './services/releaseReadinessClient';
 import { runDemoWhatIfSimulation } from './services/whatIfSimulatorClient';
 import type {
   ActivityEvent,
@@ -94,7 +102,11 @@ import type {
   PassportDashboardData,
   PassportSourceOrigin,
   PassportWorkflowStatus,
+  ReadinessRuleConfig,
   RecommendedAction,
+  ReleaseProjectOption,
+  ReleaseReadinessReport,
+  ReleaseScopeVersion,
   SavedWhatIfScenario,
   SettingsConfig,
   WatchType,
@@ -153,6 +165,20 @@ export const App: React.FC = () => {
   });
   const [passportsLoading, setPassportsLoading] = useState(false);
   const [passportsError, setPassportsError] = useState<string | null>(null);
+  const [rovoEnabled, setRovoEnabled] = useState(false);
+
+  // Live Release Readiness state
+  const [liveReleaseProjects, setLiveReleaseProjects] = useState<ReleaseProjectOption[]>([]);
+  const [liveVersionsByProject, setLiveVersionsByProject] = useState<
+    Record<string, ReleaseScopeVersion[]>
+  >({});
+  const [liveReleaseProjectKey, setLiveReleaseProjectKey] = useState<string>('');
+  const [liveReleaseName, setLiveReleaseName] = useState<string>('');
+  const [liveReleaseReport, setLiveReleaseReport] = useState<ReleaseReadinessReport | null>(null);
+  const [rrLoadingProjects, setRrLoadingProjects] = useState(false);
+  const [rrLoadingVersions, setRrLoadingVersions] = useState(false);
+  const [rrAssessing, setRrAssessing] = useState(false);
+  const [rrError, setRrError] = useState<string | null>(null);
 
   // Demo state (isolated in-memory simulation)
   const [demoSelectedKey, setDemoSelectedKey] = useState<string>('PAY-104');
@@ -174,6 +200,17 @@ export const App: React.FC = () => {
   );
   const [demoPassports, setDemoPassports] =
     useState<ChangeReviewPassport[]>(DEMO_PASSPORTS_INITIAL);
+  const [demoReleaseProjectKey, setDemoReleaseProjectKey] = useState<string>('PAYMENTS');
+  const [demoReleaseName, setDemoReleaseName] = useState<string>('Payment Platform v2.4');
+  const [demoReleaseReport, setDemoReleaseReport] = useState<ReleaseReadinessReport>(() =>
+    runDemoReleaseReadiness({
+      projectKey: 'PAYMENTS',
+      releaseName: 'Payment Platform v2.4',
+      analysesByKey: DEMO_ANALYSES,
+      changeWatchData: DEMO_CHANGE_WATCH_INITIAL,
+      passports: DEMO_PASSPORTS_INITIAL,
+    })
+  );
   const [selectedPassportId, setSelectedPassportId] = useState<string | null>(null);
   const [pendingPassportDraft, setPendingPassportDraft] = useState<{
     sourceOrigin: PassportSourceOrigin;
@@ -213,14 +250,46 @@ export const App: React.FC = () => {
     }, 5000);
   };
 
+  const loadLiveReleaseScope = async () => {
+    setRrLoadingProjects(true);
+    setRrError(null);
+    try {
+      const res = await fetchLiveReleaseProjects();
+      setLiveReleaseProjects(res.projects);
+      if (res.error && res.projects.length === 0) {
+        setRrError(res.error);
+      }
+      if (res.projects.length > 0) {
+        const firstKey = liveReleaseProjectKey || res.projects[0].key;
+        setLiveReleaseProjectKey(firstKey);
+        setRrLoadingVersions(true);
+        try {
+          const vRes = await fetchLiveProjectVersions(firstKey);
+          setLiveVersionsByProject((prev) => ({ ...prev, [firstKey]: vRes.versions }));
+          if (vRes.versions.length > 0 && !liveReleaseName) {
+            const preferred = vRes.versions.find((v) => !v.released) ?? vRes.versions[0];
+            setLiveReleaseName(preferred.name);
+          }
+        } finally {
+          setRrLoadingVersions(false);
+        }
+      }
+    } catch (err) {
+      setRrError(err instanceof Error ? err.message : 'Unable to load Jira projects.');
+    } finally {
+      setRrLoadingProjects(false);
+    }
+  };
+
   const loadLiveBootstrap = async (ctx: ForgeContextInfo) => {
     setIsRefreshing(true);
     try {
-      const [data, savedScenarios, cwData, passportData] = await Promise.all([
+      const [data, savedScenarios, cwData, passportData, isRovo] = await Promise.all([
         fetchDashboardBootstrap(),
         fetchLiveSavedScenarios().catch(() => []),
         fetchLiveChangeWatchData().catch(() => null),
         fetchLivePassports().catch(() => null),
+        checkRovoEnabled().catch(() => false),
       ]);
       setLiveHistory(data.history);
       setLiveActivity(data.activity);
@@ -230,9 +299,12 @@ export const App: React.FC = () => {
       setLiveSiteBaseUrl(data.siteBaseUrl || ctx.siteUrl);
       setLiveIssuesError(data.issuesError);
       setLiveSavedScenarios(savedScenarios);
+      setRovoEnabled(isRovo);
       if (cwData) setLiveChangeWatch(cwData);
       if (passportData) setLivePassportsData(passportData);
       setLastRefreshedAt(data.lastRefreshedAt || new Date().toISOString());
+
+      void loadLiveReleaseScope();
 
       const contextKey = ctx.contextIssueKey || data.contextIssueKey;
       const initialKey = contextKey || data.history[0]?.issueKey || '';
@@ -349,7 +421,87 @@ export const App: React.FC = () => {
     if (page === 'risk') {
       setRiskFilterPreset(opts?.riskFilter === 'attention' ? 'HIGH_CRIT' : 'ALL');
     }
+    if (page === 'readiness' && mode === 'live' && liveReleaseProjects.length === 0) {
+      void loadLiveReleaseScope();
+    }
     setActivePage(page);
+  };
+
+  const handleSelectReleaseProject = async (projectKey: string) => {
+    setRrError(null);
+    if (mode === 'demo') {
+      setDemoReleaseProjectKey(projectKey);
+      const versions = DEMO_RELEASE_VERSIONS[projectKey] || [];
+      const firstVer = versions[0]?.name || '';
+      setDemoReleaseName(firstVer);
+      if (firstVer) {
+        setDemoReleaseReport(
+          runDemoReleaseReadiness({
+            projectKey,
+            releaseName: firstVer,
+            analysesByKey: demoAnalyses,
+            changeWatchData: demoChangeWatch,
+            passports: demoPassports,
+          })
+        );
+      }
+      return;
+    }
+
+    setLiveReleaseProjectKey(projectKey);
+    if (liveVersionsByProject[projectKey]) {
+      const first = liveVersionsByProject[projectKey][0]?.name || '';
+      setLiveReleaseName(first);
+      return;
+    }
+    setRrLoadingVersions(true);
+    try {
+      const vRes = await fetchLiveProjectVersions(projectKey);
+      setLiveVersionsByProject((prev) => ({ ...prev, [projectKey]: vRes.versions }));
+      const preferred = vRes.versions.find((v) => !v.released) ?? vRes.versions[0];
+      setLiveReleaseName(preferred?.name || '');
+      if (vRes.error) setRrError(vRes.error);
+    } catch (err) {
+      setRrError(err instanceof Error ? err.message : `Unable to load versions for ${projectKey}`);
+    } finally {
+      setRrLoadingVersions(false);
+    }
+  };
+
+  const handleRunReleaseReadinessReview = async (params: {
+    projectKey: string;
+    releaseName: string;
+    ruleConfig: Partial<ReadinessRuleConfig>;
+  }) => {
+    setRrError(null);
+    if (mode === 'demo') {
+      setDemoReleaseProjectKey(params.projectKey);
+      setDemoReleaseName(params.releaseName);
+      const report = runDemoReleaseReadiness({
+        projectKey: params.projectKey,
+        releaseName: params.releaseName,
+        ruleConfig: params.ruleConfig,
+        analysesByKey: demoAnalyses,
+        changeWatchData: demoChangeWatch,
+        passports: demoPassports,
+      });
+      setDemoReleaseReport(report);
+      pushToast(`Release Readiness evaluated: ${report.projectKey} / ${report.releaseName} (${report.classification}).`);
+      return;
+    }
+
+    setRrAssessing(true);
+    try {
+      const report = await assessLiveReleaseReadiness(params);
+      setLiveReleaseProjectKey(params.projectKey);
+      setLiveReleaseName(params.releaseName);
+      setLiveReleaseReport(report);
+      pushToast(`Release Readiness evaluated: ${report.projectKey} / ${report.releaseName} (${report.classification}).`);
+    } catch (err) {
+      setRrError(err instanceof Error ? err.message : 'Release readiness review failed.');
+    } finally {
+      setRrAssessing(false);
+    }
   };
 
   const handleExploreSample = () => {
@@ -369,6 +521,17 @@ export const App: React.FC = () => {
     setDemoSavedScenarios(DEMO_SAVED_SCENARIOS);
     setDemoChangeWatch(DEMO_CHANGE_WATCH_INITIAL);
     setDemoPassports(DEMO_PASSPORTS_INITIAL);
+    setDemoReleaseProjectKey('PAYMENTS');
+    setDemoReleaseName('Payment Platform v2.4');
+    setDemoReleaseReport(
+      runDemoReleaseReadiness({
+        projectKey: 'PAYMENTS',
+        releaseName: 'Payment Platform v2.4',
+        analysesByKey: DEMO_ANALYSES,
+        changeWatchData: DEMO_CHANGE_WATCH_INITIAL,
+        passports: DEMO_PASSPORTS_INITIAL,
+      })
+    );
     setSelectedPassportId(null);
     setPendingPassportDraft(null);
     setSimChangeWatchAnchor(null);
@@ -1363,6 +1526,41 @@ export const App: React.FC = () => {
                   issueKey,
                 })
               }
+            />
+          )}
+
+          {activePage === 'readiness' && (
+            <ReleaseReadinessPage
+              mode={mode}
+              projects={mode === 'demo' ? DEMO_RELEASE_PROJECTS : liveReleaseProjects}
+              versionsByProject={
+                mode === 'demo' ? DEMO_RELEASE_VERSIONS : liveVersionsByProject
+              }
+              selectedProjectKey={
+                mode === 'demo' ? demoReleaseProjectKey : liveReleaseProjectKey
+              }
+              selectedReleaseName={
+                mode === 'demo' ? demoReleaseName : liveReleaseName
+              }
+              report={mode === 'demo' ? demoReleaseReport : liveReleaseReport}
+              isLoadingProjects={mode === 'live' && rrLoadingProjects}
+              isLoadingVersions={mode === 'live' && rrLoadingVersions}
+              isAssessing={mode === 'live' && rrAssessing}
+              error={rrError}
+              rovoEnabled={rovoEnabled}
+              onSelectProject={(pk) => void handleSelectReleaseProject(pk)}
+              onSelectRelease={(rel) => {
+                if (mode === 'demo') setDemoReleaseName(rel);
+                else setLiveReleaseName(rel);
+              }}
+              onRunReview={(params) => void handleRunReleaseReadinessReview(params)}
+              onInspectIssue={(key) => void handleSelectAndAnalyze(key, false, true)}
+              onRequestCreateTask={(rec) => {
+                setPendingTaskPassportId(null);
+                setPendingTaskRec(rec);
+              }}
+              onOpenPassports={() => handleNavigate('passports')}
+              onOpenChangeWatch={() => handleNavigate('change-watch')}
             />
           )}
 

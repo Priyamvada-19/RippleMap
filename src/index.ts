@@ -4,10 +4,13 @@ import { processJiraTriggerEvent } from './services/change-watch/changeWatchServ
 export { resolverHandler as handler } from './resolvers/ripplemapResolver';
 export {
   actionAnalyzeImpact,
+  actionCalculateReleaseReadiness,
   actionCreateRemediationIssue,
   actionFindAffectedOwners,
   actionGetChangeWatchAlerts,
   actionGetImpactedEntities,
+  actionGetReleaseIssues,
+  actionGetReviewPassportStatus,
   actionGetWatchSubscriptions,
   actionRemediationPlan,
   actionRetrieveDocs,

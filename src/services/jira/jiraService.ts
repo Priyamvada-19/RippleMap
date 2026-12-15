@@ -5,6 +5,8 @@ import type {
   IntegrationStatus,
   IssueSummaryItem,
   JiraIssueRaw,
+  ReleaseProjectOption,
+  ReleaseScopeVersion,
 } from '../../models/index';
 import {
   extractPlainTextFromAdf,
@@ -21,11 +23,20 @@ export interface JiraProjectDetails {
   leadName?: string;
   leadAccountId?: string;
   components: Array<{ id?: string; name: string; leadName?: string; leadAccountId?: string }>;
-  versions: Array<{ id?: string; name: string; releaseDate?: string; released?: boolean }>;
+  versions: Array<{
+    id?: string;
+    name: string;
+    description?: string;
+    releaseDate?: string;
+    released?: boolean;
+    archived?: boolean;
+  }>;
 }
 
 const ISSUE_FIELDS =
-  'summary,description,issuetype,status,priority,project,assignee,reporter,components,fixVersions,labels,duedate,updated,created,parent,subtasks,issuelinks';
+  'summary,description,issuetype,status,priority,resolution,project,assignee,reporter,components,fixVersions,labels,duedate,updated,created,parent,subtasks,issuelinks';
+
+const ISSUE_FIELDS_ARRAY = ISSUE_FIELDS.split(',');
 
 export type ForgeAuthMode = 'user' | 'app';
 
@@ -149,7 +160,14 @@ export async function fetchProjectDetails(
       name: string;
       lead?: { displayName?: string; accountId?: string };
       components?: Array<{ id?: string; name: string; lead?: { displayName?: string; accountId?: string } }>;
-      versions?: Array<{ id?: string; name: string; releaseDate?: string; released?: boolean }>;
+      versions?: Array<{
+        id?: string;
+        name: string;
+        description?: string;
+        releaseDate?: string;
+        released?: boolean;
+        archived?: boolean;
+      }>;
     };
     return {
       key: data.key,
@@ -165,8 +183,10 @@ export async function fetchProjectDetails(
       versions: (data.versions ?? []).map((v) => ({
         id: v.id,
         name: v.name,
+        description: v.description,
         releaseDate: v.releaseDate,
         released: v.released,
+        archived: v.archived,
       })),
     };
   } catch {
@@ -439,4 +459,304 @@ export async function fetchJiraUserByAccountId(accountId: string): Promise<JiraV
     };
   }
 }
+
+export async function fetchJiraProjects(
+  authMode: ForgeAuthMode = 'user'
+): Promise<{ projects: ReleaseProjectOption[]; error?: string }> {
+  const client = getJiraClient(authMode);
+  try {
+    const res = await client.requestJira(
+      route`/rest/api/3/project/search?maxResults=50&orderBy=name&expand=lead`
+    );
+    if (res.ok) {
+      const data = (await res.json()) as {
+        values?: Array<{
+          id?: string;
+          key?: string;
+          name?: string;
+          lead?: { displayName?: string };
+        }>;
+      };
+      const projects: ReleaseProjectOption[] = (data.values ?? [])
+        .filter((p) => Boolean(p.key))
+        .map((p) => ({
+          id: p.id ? String(p.id) : undefined,
+          key: String(p.key).toUpperCase(),
+          name: sanitizeText(p.name || p.key, 120),
+          leadName: p.lead?.displayName ? sanitizeText(p.lead.displayName, 120) : undefined,
+        }));
+      return { projects };
+    }
+    const fallback = await client.requestJira(route`/rest/api/3/project`);
+    if (!fallback.ok) {
+      return {
+        projects: [],
+        error: `Jira project lookup returned HTTP ${fallback.status}.`,
+      };
+    }
+    const list = (await fallback.json()) as Array<{
+      id?: string;
+      key?: string;
+      name?: string;
+      lead?: { displayName?: string };
+    }>;
+    return {
+      projects: (Array.isArray(list) ? list : [])
+        .filter((p) => Boolean(p.key))
+        .map((p) => ({
+          id: p.id ? String(p.id) : undefined,
+          key: String(p.key).toUpperCase(),
+          name: sanitizeText(p.name || p.key, 120),
+          leadName: p.lead?.displayName ? sanitizeText(p.lead.displayName, 120) : undefined,
+        })),
+    };
+  } catch (err) {
+    return {
+      projects: [],
+      error: safeErrorMessage(err, 'Failed to list Jira projects.'),
+    };
+  }
+}
+
+export async function fetchProjectVersions(
+  projectKey: string,
+  authMode: ForgeAuthMode = 'user'
+): Promise<{ versions: ReleaseScopeVersion[]; projectName?: string; error?: string }> {
+  if (!isValidProjectKey(projectKey)) {
+    return {
+      versions: [],
+      error: `Invalid Jira project key: "${sanitizeText(projectKey, 30)}".`,
+    };
+  }
+  const normalizedProject = projectKey.trim().toUpperCase();
+  const client = getJiraClient(authMode);
+  try {
+    const [projectDetails, versionsRes] = await Promise.all([
+      fetchProjectDetails(normalizedProject, authMode),
+      client.requestJira(route`/rest/api/3/project/${normalizedProject}/versions`),
+    ]);
+
+    const projectName = projectDetails?.name || normalizedProject;
+
+    if (versionsRes.ok) {
+      const raw = (await versionsRes.json()) as Array<{
+        id?: string;
+        name?: string;
+        description?: string;
+        releaseDate?: string;
+        released?: boolean;
+        archived?: boolean;
+      }>;
+      const list = Array.isArray(raw) ? raw : [];
+      return {
+        projectName,
+        versions: list
+          .filter((v) => Boolean(v.name))
+          .map((v) => ({
+            id: v.id ? String(v.id) : undefined,
+            name: sanitizeText(v.name, 140),
+            description: v.description ? sanitizeText(v.description, 400) : undefined,
+            releaseDate: v.releaseDate,
+            released: Boolean(v.released),
+            archived: Boolean(v.archived),
+            projectKey: normalizedProject,
+            projectName,
+          })),
+      };
+    }
+
+    if (projectDetails && projectDetails.versions.length > 0) {
+      return {
+        projectName,
+        versions: projectDetails.versions.map((v) => ({
+          id: v.id,
+          name: v.name,
+          description: v.description,
+          releaseDate: v.releaseDate,
+          released: Boolean(v.released),
+          archived: Boolean(v.archived),
+          projectKey: normalizedProject,
+          projectName,
+        })),
+      };
+    }
+
+    return {
+      projectName,
+      versions: [],
+      error:
+        versionsRes.status === 404
+          ? `Jira project ${normalizedProject} was not found or is inaccessible.`
+          : `Jira versions API returned HTTP ${versionsRes.status}.`,
+    };
+  } catch (err) {
+    return {
+      versions: [],
+      error: safeErrorMessage(err, `Failed to load versions for ${normalizedProject}.`),
+    };
+  }
+}
+
+export async function fetchReleaseScopedIssues(params: {
+  projectKey: string;
+  releaseName: string;
+  maxResults?: number;
+  authMode?: ForgeAuthMode;
+}): Promise<{
+  ok: boolean;
+  projectKey: string;
+  projectName: string;
+  releaseName: string;
+  releaseFound: boolean;
+  releaseVersion?: ReleaseScopeVersion;
+  issues: JiraIssueRaw[];
+  siteBaseUrl?: string;
+  error?: string;
+}> {
+  const authMode = params.authMode ?? 'user';
+  if (!isValidProjectKey(params.projectKey)) {
+    return {
+      ok: false,
+      projectKey: sanitizeText(params.projectKey, 30),
+      projectName: sanitizeText(params.projectKey, 30),
+      releaseName: sanitizeText(params.releaseName, 140),
+      releaseFound: false,
+      issues: [],
+      error: `Invalid Jira project key: "${sanitizeText(params.projectKey, 30)}".`,
+    };
+  }
+  const projectKey = params.projectKey.trim().toUpperCase();
+  const requestedRelease = sanitizeText(params.releaseName, 140);
+  if (!requestedRelease) {
+    return {
+      ok: false,
+      projectKey,
+      projectName: projectKey,
+      releaseName: '',
+      releaseFound: false,
+      issues: [],
+      error: 'Release / Fix Version name is required.',
+    };
+  }
+
+  const [siteBaseUrl, versionLookup] = await Promise.all([
+    getSiteBaseUrl(authMode),
+    fetchProjectVersions(projectKey, authMode),
+  ]);
+
+  const projectName = versionLookup.projectName || projectKey;
+  if (versionLookup.error && versionLookup.versions.length === 0) {
+    return {
+      ok: false,
+      projectKey,
+      projectName,
+      releaseName: requestedRelease,
+      releaseFound: false,
+      issues: [],
+      siteBaseUrl,
+      error: versionLookup.error,
+    };
+  }
+
+  const normalizedReq = requestedRelease.toLowerCase();
+  const matchedVersion =
+    versionLookup.versions.find((v) => v.name.toLowerCase() === normalizedReq) ||
+    versionLookup.versions.find((v) => v.id === requestedRelease) ||
+    versionLookup.versions.find((v) => v.name.toLowerCase().includes(normalizedReq));
+
+  if (versionLookup.versions.length > 0 && !matchedVersion) {
+    return {
+      ok: false,
+      projectKey,
+      projectName,
+      releaseName: requestedRelease,
+      releaseFound: false,
+      issues: [],
+      siteBaseUrl,
+      error: `Release "${requestedRelease}" was not found in Jira project ${projectKey}. Available versions: ${versionLookup.versions
+        .slice(0, 8)
+        .map((v) => v.name)
+        .join(', ')}.`,
+    };
+  }
+
+  const canonicalRelease = matchedVersion?.name || requestedRelease;
+  const escapedVersion = canonicalRelease.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const jql = `project = "${projectKey}" AND fixVersion = "${escapedVersion}" ORDER BY priority DESC, updated DESC`;
+  const limit = Math.min(50, Math.max(1, params.maxResults ?? 40));
+  const client = getJiraClient(authMode);
+
+  try {
+    let rawIssues: JiraIssueRaw[] = [];
+    const res = await client.requestJira(route`/rest/api/3/search/jql`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        jql,
+        maxResults: limit,
+        fields: ISSUE_FIELDS_ARRAY,
+      }),
+    });
+
+    if (res.ok) {
+      const data = (await res.json()) as { issues?: JiraIssueRaw[] };
+      rawIssues = data.issues ?? [];
+    } else {
+      const fallback = await client.requestJira(
+        route`/rest/api/3/search?jql=${jql}&maxResults=${limit}&fields=${ISSUE_FIELDS}`
+      );
+      if (!fallback.ok) {
+        const errText = await fallback.text().catch(() => '');
+        return {
+          ok: false,
+          projectKey,
+          projectName,
+          releaseName: canonicalRelease,
+          releaseFound: Boolean(matchedVersion),
+          releaseVersion: matchedVersion,
+          issues: [],
+          siteBaseUrl,
+          error: `Jira search returned HTTP ${fallback.status}: ${sanitizeText(errText, 200)}`,
+        };
+      }
+      const fallbackData = (await fallback.json()) as { issues?: JiraIssueRaw[] };
+      rawIssues = fallbackData.issues ?? [];
+    }
+
+    // Strict scoping guard: never return issues from unrelated projects or versions
+    const scopedIssues = rawIssues.filter((issue) => {
+      const issueProj = (issue.fields.project?.key ?? issue.key.split('-')[0]).toUpperCase();
+      if (issueProj !== projectKey) return false;
+      const fixVers = (issue.fields.fixVersions ?? []).map((v) => v.name.toLowerCase());
+      return fixVers.length === 0 || fixVers.includes(canonicalRelease.toLowerCase());
+    });
+
+    return {
+      ok: true,
+      projectKey,
+      projectName,
+      releaseName: canonicalRelease,
+      releaseFound: Boolean(matchedVersion) || scopedIssues.length > 0,
+      releaseVersion: matchedVersion,
+      issues: scopedIssues,
+      siteBaseUrl,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      projectKey,
+      projectName,
+      releaseName: canonicalRelease,
+      releaseFound: Boolean(matchedVersion),
+      releaseVersion: matchedVersion,
+      issues: [],
+      siteBaseUrl,
+      error: safeErrorMessage(err, `Failed to query issues for release "${canonicalRelease}".`),
+    };
+  }
+}
+
 

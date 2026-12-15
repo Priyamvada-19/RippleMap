@@ -1,8 +1,23 @@
 import { getUserChangeWatchDashboard } from '../services/change-watch/changeWatchService';
 import { listUserWatches } from '../services/change-watch/watchService';
 import { analyzeJiraIssueImpact } from '../services/impact-engine/impactEngine';
-import { createJiraTask } from '../services/jira/jiraService';
-import { appendActivity, getSettings, saveAnalysis } from '../storage/kvsStore';
+import {
+  createJiraTask,
+  fetchReleaseScopedIssues,
+} from '../services/jira/jiraService';
+import { canUserAccessPassport } from '../services/passport/passportCore';
+import {
+  isHighOrCriticalPriority,
+  normalizeJiraIssuesToReleaseDetails,
+} from '../services/release-readiness/releaseReadinessCore';
+import { assessLiveReleaseReadiness } from '../services/release-readiness/releaseReadinessService';
+import {
+  appendActivity,
+  getSettings,
+  getTenantPassports,
+  normalizeTenantId,
+  saveAnalysis,
+} from '../storage/kvsStore';
 import {
   isValidIssueKey,
   isValidProjectKey,
@@ -480,4 +495,259 @@ export async function actionSummarizeProjectChanges(
     };
   }
 }
+
+export async function actionGetReleaseIssues(
+  payload: { projectKey?: string; releaseName?: string },
+  _context?: ActionContext
+) {
+  if (!isValidProjectKey(payload?.projectKey)) {
+    return {
+      status: 'error',
+      message: `Invalid or missing Jira project key: "${sanitizeText(payload?.projectKey, 30)}". Expected a valid Jira project key such as PAYMENTS.`,
+    };
+  }
+  const projectKey = payload.projectKey!.trim().toUpperCase();
+  const releaseName = sanitizeText(payload?.releaseName, 140);
+  if (!releaseName) {
+    return {
+      status: 'error',
+      projectKey,
+      message: 'Missing releaseName (Jira Fix Version name). Ask the user which release or version to inspect.',
+    };
+  }
+
+  try {
+    const scope = await fetchReleaseScopedIssues({
+      projectKey,
+      releaseName,
+      maxResults: 40,
+      authMode: 'user',
+    });
+
+    if (!scope.ok) {
+      return {
+        status: 'error',
+        projectKey: scope.projectKey,
+        projectName: scope.projectName,
+        releaseName: scope.releaseName,
+        releaseFound: scope.releaseFound,
+        message: scope.error || `Unable to retrieve release issues for ${projectKey} / ${releaseName}.`,
+      };
+    }
+
+    const details = normalizeJiraIssuesToReleaseDetails(scope.issues, scope.siteBaseUrl);
+    return {
+      projectKey: scope.projectKey,
+      projectName: scope.projectName,
+      releaseName: scope.releaseName,
+      releaseFound: scope.releaseFound,
+      releaseVersion: scope.releaseVersion,
+      totalIssues: details.length,
+      completedIssues: details.filter((i) => i.resolved).length,
+      unresolvedIssues: details.filter((i) => !i.resolved).length,
+      issues: details.map((i) => ({
+        key: i.key,
+        summary: i.summary,
+        issueType: i.issueType,
+        status: i.status,
+        priority: i.priority,
+        resolution: i.resolution ?? null,
+        resolved: i.resolved,
+        assigneeName: i.assigneeName ?? 'Unassigned',
+        dueDate: i.dueDate ?? null,
+        components: i.components,
+        fixVersions: i.fixVersions,
+        parentKey: i.parentKey ?? null,
+        incompleteSubtasksCount: i.subtasks.filter((s) => !s.resolved).length,
+        blockingLinks: i.blockingLinks,
+        url: i.url,
+      })),
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      projectKey,
+      releaseName,
+      message: `Unable to retrieve release issues for ${projectKey} / ${releaseName}: ${safeErrorMessage(err)}`,
+    };
+  }
+}
+
+export async function actionGetReviewPassportStatus(
+  payload: { projectKey?: string; issueKey?: string; releaseName?: string },
+  context?: ActionContext
+) {
+  const accountId = resolveAccountId(context);
+  const cloudId = resolveCloudId(context);
+  if (!accountId) {
+    return {
+      status: 'error',
+      message: 'Authenticated Atlassian account context is required to check Change Review Passports.',
+    };
+  }
+
+  const projectFilter =
+    payload?.projectKey && isValidProjectKey(payload.projectKey)
+      ? payload.projectKey.trim().toUpperCase()
+      : undefined;
+  const issueFilter =
+    payload?.issueKey && isValidIssueKey(payload.issueKey)
+      ? normalizeIssueKey(payload.issueKey)
+      : undefined;
+  const releaseFilter = sanitizeText(payload?.releaseName, 140);
+
+  try {
+    const tenant = normalizeTenantId(cloudId);
+    const allPassports = await getTenantPassports(tenant);
+    const accessible = allPassports.filter(
+      (p) => p.mode === 'live' && canUserAccessPassport(p, tenant, accountId)
+    );
+
+    let scopedIssueKeys: Set<string> | undefined;
+    let highRiskIssueKeys: string[] = [];
+    if (projectFilter && releaseFilter) {
+      const releaseScope = await fetchReleaseScopedIssues({
+        projectKey: projectFilter,
+        releaseName: releaseFilter,
+        maxResults: 40,
+        authMode: 'user',
+      });
+      if (releaseScope.ok) {
+        const normalized = normalizeJiraIssuesToReleaseDetails(
+          releaseScope.issues,
+          releaseScope.siteBaseUrl
+        );
+        scopedIssueKeys = new Set(normalized.map((i) => i.key));
+        highRiskIssueKeys = normalized
+          .filter((i) => !i.resolved && isHighOrCriticalPriority(i.priority).isHigh)
+          .map((i) => i.key);
+      }
+    }
+
+    const matching = accessible.filter((p) => {
+      if (issueFilter && p.issueKey !== issueFilter) return false;
+      if (projectFilter && p.projectKey !== projectFilter && !scopedIssueKeys?.has(p.issueKey)) {
+        return false;
+      }
+      if (scopedIssueKeys && !scopedIssueKeys.has(p.issueKey)) return false;
+      return true;
+    });
+
+    const matchedIssueSet = new Set(matching.map((p) => p.issueKey));
+    const missingHighPriorityPassports = highRiskIssueKeys.filter((k) => !matchedIssueSet.has(k));
+
+    return {
+      projectKey: projectFilter ?? null,
+      releaseName: releaseFilter || null,
+      issueKey: issueFilter ?? null,
+      totalPassports: matching.length,
+      summary: {
+        draft: matching.filter((p) => p.workflowStatus === 'DRAFT').length,
+        inReview: matching.filter((p) => p.workflowStatus === 'IN_REVIEW').length,
+        changesRequested: matching.filter((p) => p.workflowStatus === 'CHANGES_REQUESTED').length,
+        approved: matching.filter((p) => p.workflowStatus === 'APPROVED').length,
+        verified: matching.filter((p) => p.workflowStatus === 'VERIFIED').length,
+        requiringReassessment: matching.filter((p) => p.requiresReassessment).length,
+      },
+      missingHighPriorityPassports,
+      passports: matching.map((p) => ({
+        passportId: p.passportId,
+        issueKey: p.issueKey,
+        title: p.title,
+        projectKey: p.projectKey,
+        workflowStatus: p.workflowStatus,
+        requiresReassessment: p.requiresReassessment,
+        reassessmentReason: p.reassessmentReason ?? null,
+        analysisVersion: p.analysisVersion,
+        riskScore: p.analysis.risk.overallScore,
+        riskLevel: p.analysis.risk.riskLevel,
+        reviewersCount: p.reviewers.length,
+        decisionsCount: p.decisions.length,
+        updatedAt: p.updatedAt,
+      })),
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      message: `Unable to retrieve Change Review Passport status: ${safeErrorMessage(err)}`,
+    };
+  }
+}
+
+export async function actionCalculateReleaseReadiness(
+  payload: {
+    projectKey?: string;
+    releaseName?: string;
+    requireConfluenceDocumentation?: boolean;
+    requireApprovedPassportForHighRisk?: boolean;
+  },
+  context?: ActionContext
+) {
+  if (!isValidProjectKey(payload?.projectKey)) {
+    return {
+      status: 'error',
+      message: `Invalid or missing Jira project key: "${sanitizeText(payload?.projectKey, 30)}". Ask the user for a valid Jira project key (e.g., PAYMENTS).`,
+    };
+  }
+  const projectKey = payload.projectKey!.trim().toUpperCase();
+  const releaseName = sanitizeText(payload?.releaseName, 140);
+  if (!releaseName) {
+    return {
+      status: 'error',
+      projectKey,
+      message: 'Missing releaseName (Fix Version). Ask the user which release version to evaluate.',
+    };
+  }
+
+  try {
+    const report = await assessLiveReleaseReadiness({
+      projectKey,
+      releaseName,
+      cloudId: resolveCloudId(context),
+      accountId: resolveAccountId(context),
+      authMode: 'user',
+      ruleConfig: {
+        requireConfluenceDocumentation:
+          typeof payload.requireConfluenceDocumentation === 'boolean'
+            ? payload.requireConfluenceDocumentation
+            : undefined,
+        requireApprovedPassportForHighRisk:
+          typeof payload.requireApprovedPassportForHighRisk === 'boolean'
+            ? payload.requireApprovedPassportForHighRisk
+            : undefined,
+      },
+    });
+
+    return {
+      reportId: report.reportId,
+      projectKey: report.projectKey,
+      projectName: report.projectName,
+      releaseName: report.releaseName,
+      assessedAt: report.assessedAt,
+      classification: report.classification,
+      classificationReason: report.classificationReason,
+      readinessSummary: report.readinessSummary,
+      disclaimer: report.disclaimer,
+      overallRiskScore: report.overallRiskScore,
+      overallRiskLevel: report.overallRiskLevel ?? null,
+      blockingConditions: report.blockingConditions,
+      nonBlockingConcerns: report.nonBlockingConcerns,
+      rulesEvaluated: report.rulesEvaluated,
+      evidenceCoverage: report.evidenceCoverage,
+      dimensions: report.dimensions,
+      outstandingActions: report.outstandingActions,
+      recommendedNextSteps: report.recommendedNextSteps,
+      sourceReferences: report.sourceReferences,
+      formattedReport: report.formattedReport,
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      projectKey,
+      releaseName,
+      message: `Unable to calculate release readiness for ${projectKey} / ${releaseName}: ${safeErrorMessage(err)}`,
+    };
+  }
+}
+
 

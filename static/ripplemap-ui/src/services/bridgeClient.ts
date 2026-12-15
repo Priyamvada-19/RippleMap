@@ -15,6 +15,10 @@ import type {
   PassportDashboardData,
   PassportSourceOrigin,
   PassportWorkflowStatus,
+  ReadinessRuleConfig,
+  ReleaseProjectOption,
+  ReleaseReadinessReport,
+  ReleaseScopeVersion,
   SavedWhatIfScenario,
   SettingsConfig,
   WatchSubscription,
@@ -351,6 +355,122 @@ export function openAtlassianUrl(url?: string, fallbackIssueKey?: string): void 
 
   if (typeof window !== 'undefined' && target.startsWith('http')) {
     window.open(target, '_blank', 'noopener,noreferrer');
+  }
+}
+
+export async function fetchLiveReleaseProjects(): Promise<{
+  projects: ReleaseProjectOption[];
+  error?: string;
+}> {
+  return callResolver<{ projects: ReleaseProjectOption[]; error?: string }>('listReleaseProjects');
+}
+
+export async function fetchLiveProjectVersions(projectKey: string): Promise<{
+  versions: ReleaseScopeVersion[];
+  projectName?: string;
+  error?: string;
+}> {
+  return callResolver<{
+    versions: ReleaseScopeVersion[];
+    projectName?: string;
+    error?: string;
+  }>('listProjectVersions', { projectKey });
+}
+
+export async function assessLiveReleaseReadiness(input: {
+  projectKey: string;
+  releaseName: string;
+  ruleConfig?: Partial<ReadinessRuleConfig>;
+}): Promise<ReleaseReadinessReport> {
+  return callResolver<ReleaseReadinessReport>('assessReleaseReadiness', input as Record<string, unknown>);
+}
+
+export async function checkRovoEnabled(): Promise<boolean> {
+  if (!hasForgeBridgeHost()) return false;
+  try {
+    const bridge = await getForgeBridge();
+    const rovoApi = bridge.rovo as
+      | {
+          isEnabled?: () => Promise<boolean>;
+        }
+      | undefined;
+    if (typeof rovoApi?.isEnabled === 'function') {
+      return Boolean(await rovoApi.isEnabled());
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export async function openRovoReleaseReadinessChat(params: {
+  projectKey: string;
+  releaseName: string;
+  prompt?: string;
+}): Promise<{ opened: boolean; promptUsed: string; reason?: string }> {
+  const promptUsed =
+    params.prompt ||
+    `Assess release readiness for project ${params.projectKey} release "${params.releaseName}". Identify critical blockers, Change Review Passport gaps, Change Watch alerts, and recommended next steps.`;
+
+  if (!hasForgeBridgeHost()) {
+    return {
+      opened: false,
+      promptUsed,
+      reason:
+        'Rovo Agent chat only opens inside an Atlassian Cloud Jira site with Rovo enabled. Copy the generated prompt below to run this check inside Rovo.',
+    };
+  }
+
+  try {
+    const bridge = await getForgeBridge();
+    const rovoApi = bridge.rovo as
+      | {
+          isEnabled?: () => Promise<boolean>;
+          open?: (options: {
+            type: 'forge';
+            agentKey: string;
+            agentName: string;
+            prompt?: string;
+          }) => Promise<void>;
+        }
+      | undefined;
+
+    if (typeof rovoApi?.isEnabled === 'function') {
+      const enabled = await rovoApi.isEnabled();
+      if (!enabled) {
+        return {
+          opened: false,
+          promptUsed,
+          reason:
+            'Rovo is not currently enabled on this Atlassian site. Copy the prompt below once Rovo is activated.',
+        };
+      }
+    }
+
+    if (typeof rovoApi?.open !== 'function') {
+      return {
+        opened: false,
+        promptUsed,
+        reason: 'Forge bridge rovo.open() is unavailable in this host version.',
+      };
+    }
+
+    await rovoApi.open({
+      type: 'forge',
+      agentKey: 'ripplemap-impact-agent',
+      agentName: 'RippleMap Impact Agent',
+      prompt: promptUsed,
+    });
+    return { opened: true, promptUsed };
+  } catch (err) {
+    return {
+      opened: false,
+      promptUsed,
+      reason:
+        err instanceof Error
+          ? err.message
+          : 'Unable to open Rovo chat from this context.',
+    };
   }
 }
 

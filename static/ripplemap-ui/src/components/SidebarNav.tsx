@@ -7,6 +7,7 @@ import {
   Network,
   Plug,
   Radar,
+  Rocket,
   Settings,
   ShieldAlert,
   User,
@@ -27,6 +28,7 @@ interface SidebarNavProps {
 const PRIMARY_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNode }> = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={16} /> },
   { id: 'explorer', label: 'Impact Explorer', icon: <Network size={16} /> },
+  { id: 'readiness', label: 'Release Readiness', icon: <Rocket size={16} /> },
   { id: 'passports', label: 'Change Review Passports', icon: <FileCheck2 size={16} /> },
   { id: 'simulator', label: 'What-if Simulator', icon: <FlaskConical size={16} /> },
   { id: 'change-watch', label: 'Change Watch', icon: <Radar size={16} /> },
