@@ -637,8 +637,14 @@ export async function syncPassportsWithChangeWatchEvent(
       );
 
       for (const recipient of recipients) {
+        let recipientHash = 2166136261;
+        for (let i = 0; i < recipient.length; i += 1) {
+          recipientHash ^= recipient.charCodeAt(i);
+          recipientHash = Math.imul(recipientHash, 16777619);
+        }
+        const shortHash = (recipientHash >>> 0).toString(36);
         notificationsToCreate.push({
-          notificationId: `cwn-pass-${passport.passportId}-${record.changeId}-${recipient.slice(-6)}`,
+          notificationId: `cwn-pass-${passport.passportId}-${record.changeId}-${shortHash}`,
           changeId: record.changeId,
           cloudId: tenant,
           recipientAccountId: recipient,

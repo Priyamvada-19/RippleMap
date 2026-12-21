@@ -106,6 +106,15 @@ modules:
       filter:
         ignoreSelf: true
 
+  scheduledTrigger:
+    - key: privacy-report-schedule
+      function: privacy-report-handler
+      interval: day
+
+  preUninstall:
+    - key: ripplemap-pre-uninstall
+      function: pre-uninstall-handler
+
   action:
     - key: analyze-change-impact
       name: Analyze Change Impact
@@ -392,6 +401,11 @@ modules:
       handler: index.actionGetReviewPassportStatus
     - key: rr-calc-readiness
       handler: index.actionCalculateReleaseReadiness
+    - key: privacy-report-handler
+      handler: index.privacyReportTrigger
+      timeoutSeconds: 300
+    - key: pre-uninstall-handler
+      handler: index.preUninstallTrigger
 
 resources:
   - key: ripplemap-ui
@@ -405,6 +419,7 @@ permissions:
     - write:jira-work
     - read:jira-user
     - storage:app
+    - report:personal-data
     - search:confluence
     - read:confluence-content.summary
     - read:graph:issue:jira

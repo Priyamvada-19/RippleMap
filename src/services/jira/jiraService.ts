@@ -404,6 +404,7 @@ export interface JiraVerifiedUser {
   displayName: string;
   verifiedIdentity: boolean;
   identityNote?: string;
+  statusCode?: number;
 }
 
 export async function fetchAuthenticatedUser(): Promise<JiraVerifiedUser | null> {
@@ -416,13 +417,17 @@ export async function fetchAuthenticatedUser(): Promise<JiraVerifiedUser | null>
       accountId: sanitizeText(data.accountId, 120),
       displayName: sanitizeText(data.displayName || data.accountId, 120) || data.accountId,
       verifiedIdentity: true,
+      statusCode: res.status,
     };
   } catch {
     return null;
   }
 }
 
-export async function fetchJiraUserByAccountId(accountId: string): Promise<JiraVerifiedUser> {
+export async function fetchJiraUserByAccountId(
+  accountId: string,
+  authMode: ForgeAuthMode = 'user'
+): Promise<JiraVerifiedUser> {
   const cleanId = sanitizeText(accountId, 120);
   if (!cleanId) {
     return {
@@ -433,7 +438,7 @@ export async function fetchJiraUserByAccountId(accountId: string): Promise<JiraV
     };
   }
   try {
-    const res = await api.asUser().requestJira(
+    const res = await getJiraClient(authMode).requestJira(
       route`/rest/api/3/user?accountId=${cleanId}`
     );
     if (!res.ok) {
@@ -441,6 +446,7 @@ export async function fetchJiraUserByAccountId(accountId: string): Promise<JiraV
         accountId: cleanId,
         displayName: cleanId,
         verifiedIdentity: false,
+        statusCode: res.status,
         identityNote: `Jira user lookup returned HTTP ${res.status}; display name could not be verified.`,
       };
     }
@@ -449,6 +455,7 @@ export async function fetchJiraUserByAccountId(accountId: string): Promise<JiraV
       accountId: sanitizeText(data.accountId || cleanId, 120),
       displayName: sanitizeText(data.displayName || cleanId, 120) || cleanId,
       verifiedIdentity: true,
+      statusCode: res.status,
     };
   } catch (err) {
     return {

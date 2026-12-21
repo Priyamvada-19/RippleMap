@@ -5,8 +5,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node -e \"const fs=require('fs'),cp=require('child_process');if(!fs.existsSync('static/ripplemap-ui/node_modules'))cp.execSync('npm --prefix static/ripplemap-ui install',{stdio:'inherit'})\"",
     "dev": "npm --prefix static/ripplemap-ui run dev",
     "build": "npm run typecheck && npm run build:ui",
+    "prebuild:ui": "node -e \"const fs=require('fs'),cp=require('child_process');if(!fs.existsSync('static/ripplemap-ui/node_modules'))cp.execSync('npm --prefix static/ripplemap-ui install',{stdio:'inherit'})\"",
     "build:ui": "npm --prefix static/ripplemap-ui run build",
     "dev:ui": "npm --prefix static/ripplemap-ui run dev",
     "typecheck": "tsc --noEmit",

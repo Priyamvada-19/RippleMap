@@ -25,7 +25,7 @@ Capture clean screenshots (recommended 1920x1080 or 1440x900) clearly showing wh
 
 > **Important**: Automated Vitest runs execute against mocked `@forge/api` and `@forge/kvs` boundaries. Live Atlassian Cloud integrations have **not yet been verified on a live Atlassian Cloud site** until deployed and tested post-install.
 
-| Capability / Integration | Implemented in Source Code | Automated / Mocked Tests Passed (`vitest`: 10 files, 45 tests) | Manually Verified on Live Dev Site | Not Yet Independently Verified |
+| Capability / Integration | Implemented in Source Code | Automated / Mocked Tests Passed (`vitest`: 11 files, 52 tests) | Manually Verified on Live Dev Site | Not Yet Independently Verified |
 |---|---|---|---|---|
 | Jira Global Page (`jira:globalPage`) & 10 Custom UI Views | Yes | Partial (UI builds cleanly via Vite + TypeScript; client logic tested) | No | Live Jira iframe rendering, `@forge/bridge` navigation/theme/links |
 | Jira Issue Panel (`jira:issuePanel`) | Yes | No dedicated UI E2E test | No | Live Jira Issue View panel rendering & auto-loading `extension.issue.key` |
@@ -34,9 +34,8 @@ Capture clean screenshots (recommended 1920x1080 or 1440x900) clearly showing wh
 | What-if Impact Simulator (`whatIfService.ts` / `whatIfCore.ts`) | Yes | Yes (`tests/simulator/whatIfSimulator.test.ts`) | No | Live KVS scenario persistence across Forge invocations |
 | Change Watch Trigger & Monitoring (`change-watch-trigger`) | Yes | Yes (`tests/change-watch/changeWatch.test.ts`, mocked trigger/KVS) | No | Real async Forge event delivery from live Jira issue & issuelink mutations |
 | Change Review Passports (`passportService.ts` / `passportCore.ts`) | Yes | Yes (`tests/passport/passport.test.ts`) | No | Live multi-user review workflows & KVS concurrency on a live site |
-| Confluence CQL Search (`confluenceService.ts`) | Yes | Yes (mocked HTTP 200 / 401 / 403 / unavailable) | No | Live Confluence search matching & optional `app.compatibility.confluence.required: false` Jira-only install |
-| Passport Confluence Publishing (`write:page:confluence` / `read:space:confluence`) | Yes (graceful `scope_missing` guard; scopes intentionally omitted from `manifest.yml`) | Yes (`scope_missing` tested) | No | Live Confluence v2 page creation (only testable if publishing scopes are added to `manifest.yml`) |
-| `@forge/kvs` Persistence (`kvsStore.ts`) | Yes (with in-memory test fallback outside Forge runtime) | Yes (in-memory/mocked storage behavior) | No | Live Forge KVS quota, serialization, and cross-invocation durability |
+| Confluence CQL Search & Publishing (`confluenceService.ts`) | Yes | Yes (mocked HTTP 200 / 401 / 403 / unavailable & `scope_missing` guard) | No | Live Confluence search matching, page publishing, & optional Jira-only install |
+| `@forge/kvs` Persistence & Privacy Registry (`kvsClient.ts`, `kvsStore.ts`, `privacy/*`) | Yes (with in-memory test fallback outside Forge runtime) | Yes (`tests/privacy/privacyCompliance.test.ts` + storage tests) | No | Live `privacy.reportPersonalData()` delivery, `scheduledTrigger`, `preUninstall`, & KVS durability |
 | Teamwork Graph (`teamworkGraphService.ts`, `read:graph:*`) | Yes (4 curated GraphQL queries) | Yes (mocked 200 / partial / 403 degradation) | No | Live Preview-enabled Atlassian tenant GraphQL responses |
 | Release Readiness 7-Dimension Evaluator (`releaseReadinessService.ts`) | Yes | Yes (`tests/release-readiness/releaseReadiness.test.ts`) | No | Live Jira Fix Version assessment end-to-end |
 | Rovo Agent & `release-readiness` Skill (`rovo:agent`, `rovo:skill`) | Yes (`manifest.yml` + `skills/release-readiness/SKILL.md` + 12 action handlers) | Yes (action handlers unit tested) | No | Live Rovo agent conversation, `Open in Rovo` bridge invocation, and skill execution |
@@ -50,7 +49,7 @@ Capture clean screenshots (recommended 1920x1080 or 1440x900) clearly showing wh
 1. **CLI & Environment Validation**:
    - [ ] Node.js `^22.23.4 || ^24.22.1 || >=26.12.1` active and `@forge/cli@16.0.0+` installed (`forge --version`).
    - [ ] `npm run typecheck`, `npm --prefix static/ripplemap-ui exec -- tsc --noEmit`, `npm test`, and `npm run build` all pass cleanly.
-   - [ ] `forge lint` passes cleanly with zero errors on `manifest.yml` (verifying `app.id: ari:cloud:ecosystem::app/95508662-bcc6-4247-80bc-addc8e23308f`, `nodejs24.x`, `rovo:agent`, `rovo:skill`, `rovo:mcp`, `trigger`, and scopes).
+   - [ ] `forge lint` passes cleanly with zero errors on `manifest.yml` (verifying `app.id: ari:cloud:ecosystem::app/95508662-bcc6-4247-80bc-addc8e23308f`, `nodejs24.x`, `rovo:agent`, `rovo:skill`, `rovo:mcp`, `trigger`, `scheduledTrigger`, `preUninstall`, and scopes including `report:personal-data`).
 2. **Development Site Deployment & OAuth Consent**:
    - [ ] Run `forge deploy` (development environment) and `forge install` onto your Atlassian Cloud dev site.
    - [ ] Confirm **Jira** access grants successfully; optionally install/grant **Confluence** and **Teamwork Graph** Preview scopes (`read:graph:*`).

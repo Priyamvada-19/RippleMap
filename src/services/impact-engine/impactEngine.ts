@@ -177,6 +177,7 @@ export function buildImpactAnalysisFromData(
     riskLevel: 'Medium',
     riskScore: 45,
     ownerName: input.projectDetails?.leadName,
+    ownerId: input.projectDetails?.leadAccountId,
     projectKey: rootProjectKey,
     url: input.siteBaseUrl ? `${input.siteBaseUrl.replace(/\/$/, '')}/browse/${rootProjectKey}` : undefined,
     impactExplanation: `Originating project hosting ${root.key}.`,
@@ -232,6 +233,7 @@ export function buildImpactAnalysisFromData(
   for (const comp of root.fields.components ?? []) {
     const matchedComp = input.projectDetails?.components.find((c) => c.name === comp.name);
     const compLead = comp.lead?.displayName || matchedComp?.leadName;
+    const compLeadId = comp.lead?.accountId || matchedComp?.leadAccountId;
     const compNodeId = `component:${rootProjectKey}:${comp.name}`;
     const compEvId = addEvidence({
       id: `ev-comp-${rootProjectKey}-${comp.name}`,
@@ -253,6 +255,7 @@ export function buildImpactAnalysisFromData(
       riskLevel: 'Medium',
       riskScore: 48,
       ownerName: compLead,
+      ownerId: compLeadId,
       projectKey: rootProjectKey,
       impactExplanation: `Software component directly tagged on ${root.key}.`,
       relationshipToRoot: 'Touches component',
@@ -530,6 +533,7 @@ export function buildImpactAnalysisFromData(
         status: candidate.fields.status?.name ?? 'Unknown',
         priority: candidate.fields.priority?.name ?? 'Medium',
         ownerName: candidate.fields.assignee?.displayName,
+        ownerId: candidate.fields.assignee?.accountId,
         projectKey: candProj,
         url: buildBrowseUrl(input.siteBaseUrl, candidate.key),
         impactExplanation: `Inferred coupling (not an explicit Jira link) due to ${reasonBits.join(' and ')}. Verify with owner.`,
@@ -757,6 +761,7 @@ export function buildImpactAnalysisFromData(
           sourceSystem: 'jira',
           verified: directHits > 0,
           leadName: node.ownerName || projectIssues.find((i) => i.ownerName)?.ownerName,
+          leadAccountId: node.ownerId || projectIssues.find((i) => i.ownerId)?.ownerId,
           impactedNodeCount: projectIssues.length,
           directImpactCount: directHits,
           inferredImpactCount: inferredHits,
@@ -881,6 +886,7 @@ export function buildImpactAnalysisFromData(
       assigneeName: root.fields.assignee?.displayName,
       assigneeAccountId: root.fields.assignee?.accountId,
       reporterName: root.fields.reporter?.displayName,
+      reporterAccountId: root.fields.reporter?.accountId,
       components: rootComponents,
       fixVersions: rootFixVersions,
       labels: rootLabels,

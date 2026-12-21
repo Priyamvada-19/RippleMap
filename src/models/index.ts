@@ -158,6 +158,7 @@ export interface OrganizationTeam {
   sourceSystem: SourceSystem;
   verified: boolean;
   leadName?: string;
+  leadAccountId?: string;
   impactedNodeCount: number;
   directImpactCount: number;
   inferredImpactCount: number;
@@ -182,6 +183,7 @@ export interface ImpactAnalysis {
     assigneeName?: string;
     assigneeAccountId?: string;
     reporterName?: string;
+    reporterAccountId?: string;
     components: string[];
     fixVersions: string[];
     labels: string[];
@@ -1071,6 +1073,107 @@ export interface ReleaseReadinessReport {
     url?: string;
   }>;
   formattedReport: string;
+}
+
+// ============================================================
+// User Privacy Compliance & Lifecycle Models
+// ============================================================
+
+export type PrivacyDataCategory =
+  | 'profile_display_name'
+  | 'account_identifier'
+  | 'ownership_metadata'
+  | 'activity_actor'
+  | 'watch_subscription'
+  | 'change_watch_record'
+  | 'notification_recipient'
+  | 'monitoring_watcher'
+  | 'passport_stakeholder';
+
+export type PrivacyAccountStatus = 'active' | 'updated' | 'closed';
+
+export type PrivacyPendingAction = 'updated' | 'closed' | 'legacy_verify';
+
+export interface PrivacyTenantAnalysisRef {
+  tenant: string;
+  issueKey: string;
+}
+
+export interface PrivacyRegistryLocations {
+  globalAnalyses: string[];
+  tenantAnalyses: PrivacyTenantAnalysisRef[];
+  tenantsWithWatches: string[];
+  tenantsWithChanges: string[];
+  tenantsWithNotifications: string[];
+  tenantsWithMonitoring: string[];
+  tenantsWithPassports: string[];
+  inActivityLog: boolean;
+}
+
+export interface PrivacyAccountRecord {
+  accountId: string;
+  earliestRetrievedAt: string | null;
+  hasLegacyUnknownTimestamp: boolean;
+  legacyEarliestRecordTimestamp?: string;
+  lastReportedAt?: string;
+  lastReportAttemptAt?: string;
+  cyclePeriodDays: number;
+  nextReportEligibleAt?: string;
+  status: PrivacyAccountStatus;
+  pendingAction?: PrivacyPendingAction;
+  failedLocations: string[];
+  lastError?: string;
+  dataCategories: PrivacyDataCategory[];
+  locations: PrivacyRegistryLocations;
+  updatedAt: string;
+}
+
+export interface PrivacyReportCheckpoint {
+  runId: string;
+  startedAt: string;
+  completedAt?: string;
+  status: 'in_progress' | 'completed' | 'partial_failure';
+  cyclePeriodDays: number;
+  totalEligibleAccounts: number;
+  reportedAccountsCount: number;
+  failedBatchCount: number;
+  pendingAccountsQueue: string[];
+  lastError?: string;
+}
+
+export interface PrivacyMigrationState {
+  version: 1;
+  startedAt: string;
+  completedAt?: string;
+  scannedKeysCount: number;
+  migratedAccountsCount: number;
+  legacyDisplayNamesScrubbedCount: number;
+  status: 'completed' | 'partial';
+}
+
+export interface PrivacyReportRunSummary {
+  runId: string;
+  startedAt: string;
+  completedAt: string;
+  migratedLegacyAccounts: number;
+  eligibleAccountsCount: number;
+  reportedAccountsCount: number;
+  batchesAttempted: number;
+  batchesSucceeded: number;
+  updatedAccountsHandled: string[];
+  closedAccountsHandled: string[];
+  pendingRetryAccounts: string[];
+  errors: string[];
+}
+
+export interface UninstallCleanupSummary {
+  cloudId?: string;
+  startedAt: string;
+  completedAt: string;
+  deletedKeysCount: number;
+  failedKeys: string[];
+  timedOutEarly: boolean;
+  completed: boolean;
 }
 
 

@@ -73,8 +73,11 @@ When evaluating a project and Fix Version (`releaseReadinessCore.ts` & `releaseR
   - `jira.required: true`
   - `confluence.required: false` (Jira-only installations work without requiring a Confluence license; when Confluence is installed and authorized, RippleMap enriches reviews with CQL documentation matches.)
 - **Rovo Discovery Metadata (`app.rovo`)**: tag `ripple`, keywords `change-impact`, `dependencies`, `risk-analysis`.
-- **Storage (`@forge/kvs`)**: Persists user settings, analysis history, cached impact analyses, activity events, saved What-if scenarios, Change Watch subscriptions/records/notifications, and Change Review Passports under `storage:app`.
-- **Trigger (`change-watch-trigger`)**: Subscribes to `avi:jira:updated:issue`, `avi:jira:created:issue`, `avi:jira:created:issuelink`, and `avi:jira:deleted:issuelink` with `filter.ignoreSelf: true`.
+- **Storage (`@forge/kvs`)**: Persists user settings, analysis history, cached impact analyses, activity events, saved What-if scenarios, Change Watch subscriptions/records/notifications, Change Review Passports, and the centralized privacy registry (`ripplemap:privacy:*`) under `storage:app`.
+- **Triggers**:
+  - `change-watch-trigger` (`trigger`): Subscribes to `avi:jira:updated:issue`, `avi:jira:created:issue`, `avi:jira:created:issuelink`, and `avi:jira:deleted:issuelink` with `filter.ignoreSelf: true`.
+  - `privacy-report-schedule` (`scheduledTrigger`, `interval: day`): Invokes `index.privacyReportTrigger` to run Atlassian Personal Data compliance reporting (`privacy.reportPersonalData()`), account update refreshes, and closed-account erasure.
+  - `ripplemap-pre-uninstall` (`preUninstall`): Invokes `index.preUninstallTrigger` for idempotent, PII-first KVS cleanup on app uninstall.
 - **Frontend Styling**: Pure custom CSS (`tokens.css`, `global.css`) built with Vite + React + TypeScript (no Tailwind CSS).
 
 ### Forge Modules Summary
@@ -84,7 +87,9 @@ When evaluating a project and Fix Version (`releaseReadinessCore.ts` & `releaseR
 - `rovo:skill`: `release-readiness` (`skills/release-readiness`, 10 read-only dependency tools)
 - `rovo:mcp`: `ripplemap-mcp-server` (exposes all 12 action tools)
 - `trigger`: `change-watch-trigger` -> `index.changeWatchTrigger`
-- `function`: 14 handler functions (`ripplemap-resolver`, `change-watch-handler`, and 12 action handlers)
+- `scheduledTrigger`: `privacy-report-schedule` (`day`) -> `index.privacyReportTrigger`
+- `preUninstall`: `ripplemap-pre-uninstall` -> `index.preUninstallTrigger`
+- `function`: 16 handler functions (`ripplemap-resolver`, `change-watch-handler`, `privacy-report-handler`, `pre-uninstall-handler`, and 12 action handlers)
 
 ### Exposed Action & Rovo MCP Tools (`ripplemap-mcp-server`)
 
@@ -118,11 +123,14 @@ ripplemap/
 │       └── SKILL.md
 ├── docs/
 │   ├── DEMO_SCRIPT.md
+│   ├── PRIVACY_POLICY.md
 │   └── SUBMISSION_CHECKLIST.md
 ├── src/
 │   ├── index.ts
 │   ├── models/index.ts
-│   ├── storage/kvsStore.ts
+│   ├── storage/
+│   │   ├── kvsClient.ts
+│   │   └── kvsStore.ts
 │   ├── utils/validation.ts
 │   ├── resolvers/ripplemapResolver.ts
 │   ├── actions/rovoActions.ts
@@ -133,6 +141,10 @@ ripplemap/
 │       ├── impact-engine/impactEngine.ts
 │       ├── risk-engine/riskEngine.ts
 │       ├── recommendations/recommendationEngine.ts
+│       ├── privacy/
+│       │   ├── privacyRegistry.ts
+│       │   ├── privacyScrubber.ts
+│       │   └── privacyService.ts
 │       ├── simulator/
 │       │   ├── whatIfCore.ts
 │       │   └── whatIfService.ts
@@ -194,6 +206,7 @@ ripplemap/
     ├── impact-engine/impactEngine.test.ts
     ├── integration/endToEndScenario.test.ts
     ├── passport/passport.test.ts
+    ├── privacy/privacyCompliance.test.ts
     ├── recommendations/recommendationEngine.test.ts
     ├── release-readiness/releaseReadiness.test.ts
     ├── resolvers/validationAndFallback.test.ts
@@ -231,8 +244,9 @@ Uses curated GraphQL queries via `api.asUser().requestTeamworkGraph(...)` (`atla
 - `read:jira-work` — Read Jira issues, links, components, versions, projects
 - `write:jira-work` — Create confirmed remediation Jira tasks and issue links
 - `read:jira-user` — Resolve Jira user context
-- `storage:app` — Persist reviews, Change Watch records, Passports, scenarios, and settings in `@forge/kvs`
-- `search:confluence` & `read:confluence-content.summary` — Discover related Confluence specs, runbooks, and release docs
+- `storage:app` — Persist reviews, Change Watch records, Passports, scenarios, privacy registry, and settings in `@forge/kvs`
+- `report:personal-data` — Report stored Atlassian `accountId` records to `privacy.reportPersonalData()` for Atlassian User Privacy compliance
+- `read:space:confluence`, `write:page:confluence`, `search:confluence`, & `read:confluence-content.summary` — Discover related Confluence specs, runbooks, and release docs, and publish Change Review Passports to Confluence
 - Teamwork Graph read-only scopes:
   - `read:graph:issue:jira`
   - `read:graph:user:atlassian`
@@ -242,8 +256,7 @@ Uses curated GraphQL queries via `api.asUser().requestTeamworkGraph(...)` (`atla
   - `read:graph:project:atlassian`
   - `read:graph:pull-request:external`
 
-### Optional Confluence Publishing Scopes for Change Review Passports
-Change Review Passport Confluence publishing (`/wiki/api/v2/spaces` and `/wiki/api/v2/pages` in `confluenceService.ts`) handles missing permissions safely: because `write:page:confluence` and `read:space:confluence` are **not** currently declared in `manifest.yml`, live publishing returns a clear `scope_missing` diagnostic with the exact YAML scope snippet and redeployment instructions unless an administrator adds those scopes to `manifest.yml` and runs `forge deploy` + `forge install --upgrade`.
+See [`docs/PRIVACY_POLICY.md`](./docs/PRIVACY_POLICY.md) for the complete personal-data inventory, reporting cycle, `updated`/`closed` erasure guarantees, legacy migration rules, and `preUninstall` cleanup behavior.
 
 ---
 
@@ -261,7 +274,7 @@ npm --prefix static/ripplemap-ui exec -- tsc --noEmit
 # 3. Build Custom UI production bundle (outputs to static/ripplemap-ui/dist)
 npm run build:ui
 
-# 4. Run unit and mocked integration test suites (Vitest: 10 files, 45 tests)
+# 4. Run unit and mocked integration test suites (Vitest: 11 files, 52 tests)
 npm test
 
 # 5. Combined typecheck + UI build
@@ -301,10 +314,11 @@ forge install
 
 | Area | Implemented & Locally Verified | Live Atlassian Cloud Status |
 |---|---|---|
-| Backend Engines, Resolvers & `@forge/kvs` Store | Implemented + 45 Vitest unit/mocked tests passing | Pending live `forge deploy` / `forge install` |
+| Backend Engines, Resolvers & `@forge/kvs` Store | Implemented + 52 Vitest unit/mocked tests passing | Pending live `forge deploy` / `forge install` |
+| Forge User Privacy Compliance (`report:personal-data`, `scheduledTrigger`, `preUninstall`) | Implemented + mocked cycle, batching (`>90`), `updated`/`closed`, legacy & `preUninstall` tests passing | Pending live `forge lint`, scheduled trigger execution & `preUninstall` verification |
 | Custom UI (9 primary pages + Settings + Issue Panel) | Built cleanly via Vite (`npm run build:ui`) | Pending live Jira Cloud site verification |
 | Jira REST v3 & Event Trigger (`change-watch-trigger`) | Implemented + mocked trigger/API tests passing | Pending live Jira issue mutation & link tests |
-| Confluence CQL Search & Passport Publishing Guard | Implemented + mocked tests passing (`scope_missing` handled) | Pending live Confluence tenant test |
+| Confluence CQL Search & Passport Publishing | Implemented + mocked tests passing (`write:page:confluence` / `read:space:confluence` declared) | Pending live Confluence tenant test |
 | Teamwork Graph Curated Queries (`read:graph:*`) | Implemented + mocked 401/403/partial fallback tested | Pending Preview-enabled Cloud tenant test |
 | Rovo Agent (`release-readiness` skill) & `rovo:mcp` | Declared in `manifest.yml` + 12 action handlers unit tested | Pending live Rovo-enabled Cloud site test; `forge lint` not yet run in container (`forge` CLI unavailable here) |
 

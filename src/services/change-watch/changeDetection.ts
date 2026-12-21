@@ -744,8 +744,17 @@ export function buildChangeWatchNotifications(params: {
     whyParts.push(`Newly affected teams: ${comp.newlyAffectedTeams.join(', ')}.`);
   }
 
+function hashAccountIdToken(accountId: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < accountId.length; i += 1) {
+    hash ^= accountId.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
   return uniqueOwners.map((ownerAccountId) => ({
-    notificationId: `cwn-${changeRecord.changeId}-${ownerAccountId.slice(0, 12)}`,
+    notificationId: `cwn-${changeRecord.changeId}-${hashAccountIdToken(ownerAccountId)}`,
     changeId: changeRecord.changeId,
     cloudId: changeRecord.cloudId,
     recipientAccountId: ownerAccountId,

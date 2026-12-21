@@ -10,7 +10,24 @@ import type {
   SettingsConfig,
   WatchSubscription,
 } from '../models/index';
+import {
+  registerActivityEventPersonalData,
+  registerAnalysisPersonalData,
+  registerChangeRecordPersonalData,
+  registerMonitoringEventPersonalData,
+  registerNotificationsPersonalData,
+  registerPassportPersonalData,
+  registerWatchesPersonalData,
+  removeCachedAnalysisRefFromRegistry,
+} from '../services/privacy/privacyRegistry';
 import { DEFAULT_SETTINGS, normalizeWeights } from '../utils/validation';
+import {
+  kvBatchDeleteStrict,
+  kvGet,
+  kvQueryKeysByPrefix,
+  kvSet,
+  memoryFallback,
+} from './kvsClient';
 
 const KEYS = {
   SETTINGS: 'ripplemap:settings',
@@ -23,75 +40,6 @@ const KEYS = {
 const MAX_HISTORY_ITEMS = 40;
 const MAX_ACTIVITY_ITEMS = 60;
 const MAX_WHATIF_SCENARIOS = 25;
-
-// In-memory fallback used only when Forge KVS runtime is absent (e.g. unit tests).
-const memoryFallback = new Map<string, unknown>();
-
-interface KvsClient {
-  get: <T>(key: string) => Promise<T | undefined>;
-  set: <T>(key: string, value: T) => Promise<void>;
-  delete: (key: string) => Promise<void>;
-  query: () => {
-    where: (field: 'key', condition: unknown) => {
-      limit: (count: number) => {
-        getMany: () => Promise<{ results: Array<{ key: string }> }>;
-      };
-    };
-  };
-}
-
-function isForgeKvsRuntime(): boolean {
-  const g = globalThis as Record<string, unknown>;
-  return Boolean(
-    g.__forge_runtime__ ||
-      process.env.FORGE_LOCAL_STORAGE === '1' ||
-      process.env.KVS_ENABLED === '1'
-  );
-}
-
-async function getKvsModule(): Promise<{
-  kvs: KvsClient;
-  WhereConditions: { beginsWith: (prefix: string) => unknown };
-} | null> {
-  try {
-    if (!isForgeKvsRuntime()) {
-      return null;
-    }
-    const mod = await import('@forge/kvs');
-    return {
-      kvs: mod.kvs as unknown as KvsClient,
-      WhereConditions: mod.WhereConditions as unknown as {
-        beginsWith: (prefix: string) => unknown;
-      },
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function kvGet<T>(key: string): Promise<T | undefined> {
-  const mod = await getKvsModule();
-  if (mod) {
-    try {
-      return await mod.kvs.get<T>(key);
-    } catch {
-      return memoryFallback.get(key) as T | undefined;
-    }
-  }
-  return memoryFallback.get(key) as T | undefined;
-}
-
-async function kvSet<T>(key: string, value: T): Promise<void> {
-  memoryFallback.set(key, value);
-  const mod = await getKvsModule();
-  if (mod) {
-    try {
-      await mod.kvs.set<T>(key, value);
-    } catch {
-      // Fallback already persisted in memory for local test context.
-    }
-  }
-}
 
 export async function getSettings(): Promise<SettingsConfig> {
   const saved = await kvGet<SettingsConfig>(KEYS.SETTINGS);
@@ -126,6 +74,7 @@ export async function saveAnalysis(analysis: ImpactAnalysis): Promise<void> {
   if (analysis.mode === 'demo') return;
 
   await kvSet(`${KEYS.ANALYSIS_PREFIX}${analysis.rootIssue.key}`, analysis);
+  await registerAnalysisPersonalData(analysis, { kind: 'global' });
 
   const history = (await kvGet<AnalysisHistoryItem[]>(KEYS.HISTORY)) ?? [];
   const item: AnalysisHistoryItem = {
@@ -171,6 +120,7 @@ export async function appendActivity(event: ActivityEvent): Promise<void> {
   const existing = (await kvGet<ActivityEvent[]>(KEYS.ACTIVITY)) ?? [];
   const next = [event, ...existing].slice(0, MAX_ACTIVITY_ITEMS);
   await kvSet(KEYS.ACTIVITY, next);
+  await registerActivityEventPersonalData(event);
 }
 
 export async function getActivityLog(): Promise<ActivityEvent[]> {
@@ -178,24 +128,39 @@ export async function getActivityLog(): Promise<ActivityEvent[]> {
 }
 
 export async function clearLiveCache(): Promise<void> {
-  for (const key of Array.from(memoryFallback.keys())) {
-    if (key.startsWith(KEYS.ANALYSIS_PREFIX)) {
-      memoryFallback.delete(key);
-    }
-  }
-  const mod = await getKvsModule();
-  if (mod) {
+  const globalAnalysisKeys = await kvQueryKeysByPrefix(KEYS.ANALYSIS_PREFIX, {
+    pageSize: 50,
+    maxPages: 200,
+  });
+  const cwKeys = await kvQueryKeysByPrefix('ripplemap:cw:', {
+    pageSize: 50,
+    maxPages: 200,
+  });
+  const tenantAnalysisKeys = cwKeys.filter((k) => {
+    const parts = k.split(':');
+    return parts.length >= 5 && parts[3] === 'analysis';
+  });
+
+  const allAnalysisKeys = [...globalAnalysisKeys, ...tenantAnalysisKeys];
+  if (allAnalysisKeys.length > 0) {
     try {
-      const page = await mod.kvs
-        .query()
-        .where('key', mod.WhereConditions.beginsWith(KEYS.ANALYSIS_PREFIX))
-        .limit(50)
-        .getMany();
-      await Promise.all(page.results.map((entry) => mod.kvs.delete(entry.key)));
+      await kvBatchDeleteStrict(allAnalysisKeys);
     } catch {
-      // Best-effort cleanup of cached analysis entries
+      for (const k of allAnalysisKeys) memoryFallback.delete(k);
     }
   }
+
+  for (const key of globalAnalysisKeys) {
+    const issueKey = key.slice(KEYS.ANALYSIS_PREFIX.length);
+    await removeCachedAnalysisRefFromRegistry({ kind: 'global', issueKey });
+  }
+  for (const key of tenantAnalysisKeys) {
+    const parts = key.split(':');
+    const tenant = parts[2];
+    const issueKey = parts.slice(4).join(':');
+    await removeCachedAnalysisRefFromRegistry({ kind: 'tenant', tenant, issueKey });
+  }
+
   await kvSet(KEYS.HISTORY, []);
   await kvSet(KEYS.ACTIVITY, []);
 }
@@ -257,6 +222,7 @@ export async function saveTenantWatches(
 ): Promise<WatchSubscription[]> {
   const liveOnly = watches.filter((w) => w.mode !== 'demo');
   await kvSet(cwKey(cloudId, 'watches'), liveOnly);
+  await registerWatchesPersonalData(normalizeTenantId(cloudId), liveOnly);
   return liveOnly;
 }
 
@@ -299,6 +265,7 @@ export async function upsertTenantChangeRecord(
   const filtered = existing.filter((c) => c.changeId !== record.changeId);
   const next = [record, ...filtered].slice(0, MAX_CW_CHANGES);
   await kvSet(cwKey(cloudId, 'changes'), next);
+  await registerChangeRecordPersonalData(normalizeTenantId(cloudId), record);
   return next;
 }
 
@@ -319,6 +286,7 @@ export async function upsertTenantNotifications(
     MAX_CW_NOTIFICATIONS
   );
   await kvSet(cwKey(cloudId, 'notifications'), merged);
+  await registerNotificationsPersonalData(normalizeTenantId(cloudId), liveIncoming);
   return merged;
 }
 
@@ -363,6 +331,7 @@ export async function appendTenantMonitoringActivity(
   const existing = await getTenantMonitoringActivity(cloudId);
   const next = [event, ...existing].slice(0, MAX_CW_MONITORING);
   await kvSet(cwKey(cloudId, 'monitoring'), next);
+  await registerMonitoringEventPersonalData(normalizeTenantId(cloudId), event);
   return next;
 }
 
@@ -382,6 +351,10 @@ export async function saveTenantCachedAnalysis(
 ): Promise<void> {
   if (analysis.mode === 'demo') return;
   await kvSet(cwKey(cloudId, `analysis:${analysis.rootIssue.key.toUpperCase()}`), analysis);
+  await registerAnalysisPersonalData(analysis, {
+    kind: 'tenant',
+    tenant: normalizeTenantId(cloudId),
+  });
 }
 
 // ============================================================
@@ -404,6 +377,10 @@ export async function saveTenantPassports(
 ): Promise<ChangeReviewPassport[]> {
   const liveOnly = passports.filter((p) => p.mode !== 'demo').slice(0, MAX_TENANT_PASSPORTS);
   await kvSet(passportKey(cloudId), liveOnly);
+  const tenant = normalizeTenantId(cloudId);
+  for (const passport of liveOnly) {
+    await registerPassportPersonalData(tenant, passport);
+  }
   return liveOnly;
 }
 
@@ -418,6 +395,7 @@ export async function upsertTenantPassport(
   const filtered = existing.filter((p) => p.passportId !== passport.passportId);
   const next = [passport, ...filtered].slice(0, MAX_TENANT_PASSPORTS);
   await kvSet(passportKey(cloudId), next);
+  await registerPassportPersonalData(normalizeTenantId(cloudId), passport);
   return next;
 }
 
