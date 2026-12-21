@@ -631,10 +631,10 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
             <section id="section-a" className="rm-passport-section">
               <div className="rm-card-header" style={{ marginBottom: 12 }}>
                 <div>
-                  <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>
-                    SECTION A · CHANGE SUMMARY · {selectedPassport.passportId}
+                  <div className="rm-section-kicker">
+                    SECTION A · CHANGE SUMMARY · <span className="rm-mono">{selectedPassport.passportId}</span>
                   </div>
-                  <h2 style={{ margin: '4px 0 0', fontSize: 18, fontWeight: 700 }}>
+                  <h2 className="rm-doc-title">
                     {selectedPassport.title}
                   </h2>
                 </div>
@@ -700,7 +700,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
                   </div>
                 </div>
               ) : (
-                <p style={{ margin: '0 0 14px', fontSize: 13.5, lineHeight: 1.55, color: 'var(--rm-text-secondary)' }}>
+                <p className="rm-doc-prose" style={{ marginBottom: 18 }}>
                   {selectedPassport.changeDescription}
                 </p>
               )}
@@ -735,7 +735,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
                       <strong>Owner:</strong> {selectedPassport.changeOwnerName || 'Unassigned'}
                     </div>
                     <div style={{ marginTop: 2 }}>
-                      <strong>Author:</strong> {selectedPassport.authorDisplayName || selectedPassport.authorAccountId}{' '}
+                      <strong>Author:</strong> {selectedPassport.authorDisplayName || 'Unknown author'}{' '}
                       <span className="rm-muted" style={{ fontSize: 11 }}>
                         ({selectedPassport.authorVerifiedIdentity ? 'Verified identity' : 'Unverified identity'})
                       </span>
@@ -761,7 +761,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
               <div className="rm-card-header">
                 <div>
                   <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>SECTION B</div>
-                  <h3 className="rm-card-title">Impact & Dependency Scope</h3>
+                  <h3 className="rm-doc-heading">Impact &amp; Dependency Scope</h3>
                 </div>
                 <div className="rm-flex-center">
                   <span className="rm-badge rm-badge-neutral">{displayAnalysis.stats.directCount} Direct</span>
@@ -849,7 +849,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
               <div className="rm-card-header">
                 <div>
                   <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>SECTION C</div>
-                  <h3 className="rm-card-title">Risk Breakdown</h3>
+                  <h3 className="rm-doc-heading">Risk Breakdown</h3>
                 </div>
                 <div className="rm-flex-center">
                   <RiskBadge level={displayAnalysis.risk.riskLevel} score={displayAnalysis.risk.overallScore} />
@@ -907,7 +907,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
               <div className="rm-card-header">
                 <div>
                   <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>SECTION D</div>
-                  <h3 className="rm-card-title">Evidence Trail</h3>
+                  <h3 className="rm-doc-heading">Evidence Trail</h3>
                 </div>
                 <span className="rm-badge rm-badge-neutral">{displayAnalysis.evidence.length} sources</span>
               </div>
@@ -954,7 +954,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
               <div className="rm-card-header">
                 <div>
                   <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>SECTION E</div>
-                  <h3 className="rm-card-title">Change Watch History</h3>
+                  <h3 className="rm-doc-heading">Change Watch History</h3>
                 </div>
                 {mode === 'demo' && onSimulateDemoChangeWatchOnPassport && (
                   <button
@@ -1056,7 +1056,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
               <div className="rm-card-header">
                 <div>
                   <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>SECTION F</div>
-                  <h3 className="rm-card-title">Reviewer Decisions & Sign-off</h3>
+                  <h3 className="rm-doc-heading">Reviewer Decisions &amp; Sign-off</h3>
                 </div>
                 <span className="rm-badge rm-badge-neutral">{selectedPassport.decisions.length} recorded</span>
               </div>
@@ -1086,7 +1086,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
                       </div>
                       <p style={{ margin: '0 0 6px', fontSize: 13 }}>{dec.comment}</p>
                       {dec.outstandingConcerns.length > 0 && (
-                        <div style={{ fontSize: 12, color: 'var(--rm-warning-text)' }}>
+                        <div style={{ fontSize: 12, color: 'var(--rm-warning)' }}>
                           <strong>Outstanding concerns:</strong> {dec.outstandingConcerns.join(' · ')}
                         </div>
                       )}
@@ -1107,7 +1107,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
               <div className="rm-card-header">
                 <div>
                   <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>SECTION G</div>
-                  <h3 className="rm-card-title">Remediation Actions & Audit Trail</h3>
+                  <h3 className="rm-doc-heading">Remediation Actions &amp; Audit Trail</h3>
                 </div>
               </div>
 
@@ -1163,7 +1163,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
                   >
                     <div className="rm-flex-between" style={{ fontSize: 11.5 }}>
                       <span>
-                        <strong>{evt.actorDisplayName || evt.actorAccountId}</strong> ·{' '}
+                        <strong>{evt.actorDisplayName || 'Unknown user'}</strong> ·{' '}
                         <span className="rm-mono">{evt.action}</span>{' '}
                         {evt.previousState ? `(${evt.previousState} → ${evt.newState})` : `(${evt.newState})`}
                       </span>
@@ -1342,7 +1342,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
                     </div>
                   )}
                   {selectedPassport.requiresReassessment && (
-                    <div style={{ fontSize: 11.5, color: 'var(--rm-warning-text)' }}>
+                    <div style={{ fontSize: 11.5, color: 'var(--rm-warning)' }}>
                       Approval is paused until Change Watch reassessment completes.
                     </div>
                   )}
@@ -1371,7 +1371,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
                           </span>
                         </div>
                         <div className="rm-muted" style={{ fontSize: 11 }}>
-                          {rev.role || 'Reviewer'} · <span className="rm-mono">{rev.accountId}</span>
+                          {rev.role || 'Reviewer'}
                         </div>
                         {rev.identityNote && (
                           <div className="rm-muted" style={{ fontSize: 10.5, marginTop: 2 }}>
@@ -1873,8 +1873,8 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
       <section className="rm-card">
         <div className="rm-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <h2 className="rm-card-title">Change Review Passports</h2>
-            <div className="rm-muted" style={{ fontSize: 12 }}>
+            <h2 className="rm-editorial-heading">Change Review Passports</h2>
+            <div className="rm-muted" style={{ fontSize: 13.5, marginTop: 3, maxWidth: '64ch' }}>
               Evidence-backed engineering change records combining impact analysis, Change Watch updates, decisions, and audit history.
             </div>
           </div>
@@ -2040,7 +2040,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
                         {passport.changeOwnerName || 'Unassigned'}
                       </div>
                       {passport.requiresReassessment && (
-                        <div style={{ fontSize: 11.5, color: 'var(--rm-warning-text)', marginTop: 3 }}>
+                        <div style={{ fontSize: 11.5, color: 'var(--rm-warning)', marginTop: 3 }}>
                           <AlertTriangle size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
                           {passport.lastApprovedVersion
                             ? `Previously approved (v${passport.lastApprovedVersion}) — Pending reassessment`

@@ -79,11 +79,14 @@ export const GuidedWalkthrough: React.FC<GuidedWalkthroughProps> = ({
   return (
     <section className="rm-walkthrough" aria-label="Guided demo walkthrough">
       <div className="rm-flex-between" style={{ marginBottom: 6, flexWrap: 'wrap' }}>
-        <div className="rm-flex-center">
-          <span className="rm-badge rm-badge-primary">
-            Walkthrough · Step {step.step} of {total}
+        <div className="rm-flex-center" style={{ flexWrap: 'wrap' }}>
+          <span className="rm-section-kicker" style={{ color: 'var(--rm-primary)' }}>
+            Step {step.step} of {total}
           </span>
-          <strong style={{ fontSize: 13.5 }}>{step.title}</strong>
+          <span className="rm-muted">·</span>
+          <strong className="rm-serif" style={{ fontSize: 20, fontWeight: 400, lineHeight: 1.2 }}>
+            {step.title}
+          </strong>
         </div>
         <div className="rm-flex-center">
           <button
@@ -93,14 +96,14 @@ export const GuidedWalkthrough: React.FC<GuidedWalkthroughProps> = ({
             disabled={currentStepIndex === 0}
           >
             <ChevronLeft size={13} />
-            Previous step
+            <span>Previous</span>
           </button>
           <button
             type="button"
             className="rm-btn rm-btn-primary rm-btn-sm"
             onClick={currentStepIndex >= total - 1 ? onExit : onNext}
           >
-            {currentStepIndex >= total - 1 ? 'Finish walkthrough' : 'Next step'}
+            <span>{currentStepIndex >= total - 1 ? 'Finish' : 'Next step'}</span>
             {currentStepIndex < total - 1 && <ChevronRight size={13} />}
           </button>
           <button
@@ -110,16 +113,16 @@ export const GuidedWalkthrough: React.FC<GuidedWalkthroughProps> = ({
             aria-label="Exit walkthrough"
           >
             <X size={14} />
-            Exit walkthrough
+            <span>Exit</span>
           </button>
         </div>
       </div>
 
-      <div style={{ fontSize: 12.5, color: 'var(--rm-text-secondary)', marginBottom: 8 }}>
+      <div style={{ fontSize: 14, lineHeight: 1.54, color: 'var(--rm-text-secondary)', maxWidth: '68ch', marginBottom: 11 }}>
         {step.description}
       </div>
 
-      <div className="rm-meter-track" style={{ height: 4 }}>
+      <div className="rm-meter-track" style={{ height: 3 }}>
         <div className="rm-meter-fill" style={{ width: `${pct}%`, background: 'var(--rm-primary)' }} />
       </div>
     </section>

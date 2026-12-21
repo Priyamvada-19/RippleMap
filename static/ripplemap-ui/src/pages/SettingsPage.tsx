@@ -63,7 +63,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     <div className="rm-list-stack" style={{ gap: 16 }}>
       <section className="rm-card">
         <div className="rm-card-header">
-          <h2 className="rm-card-title">Workspace Operating Mode</h2>
+          <h2 className="rm-editorial-heading">Workspace Operating Mode</h2>
           <span className={`rm-badge ${mode === 'demo' ? 'rm-badge-primary' : 'rm-badge-low'}`}>
             {mode === 'demo' ? 'DEMO WORKSPACE — SAMPLE DATA' : 'LIVE ATLASSIAN WORKSPACE'}
           </span>
@@ -96,7 +96,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       <section className="rm-card">
         <div className="rm-card-header">
-          <h2 className="rm-card-title">Risk Scoring Configuration</h2>
+          <h2 className="rm-editorial-heading">Risk Scoring Configuration</h2>
           <span className="rm-badge rm-badge-neutral">Weight Total: {weightTotal}%</span>
         </div>
 

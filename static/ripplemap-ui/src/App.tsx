@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { ConfirmTaskModal } from './components/ConfirmTaskModal';
 import { DemoBanner } from './components/DemoBanner';
@@ -211,6 +211,16 @@ export const App: React.FC = () => {
       passports: DEMO_PASSPORTS_INITIAL,
     })
   );
+  const demoReferenceReadyReport = useMemo<ReleaseReadinessReport | null>(() => {
+    if (mode !== 'demo' || demoReleaseName === 'Payment Platform v2.3') return null;
+    return runDemoReleaseReadiness({
+      projectKey: 'PAYMENTS',
+      releaseName: 'Payment Platform v2.3',
+      analysesByKey: DEMO_ANALYSES,
+      changeWatchData: DEMO_CHANGE_WATCH_INITIAL,
+      passports: DEMO_PASSPORTS_INITIAL,
+    });
+  }, [mode, demoReleaseName]);
   const [selectedPassportId, setSelectedPassportId] = useState<string | null>(null);
   const [pendingPassportDraft, setPendingPassportDraft] = useState<{
     sourceOrigin: PassportSourceOrigin;
@@ -1315,16 +1325,16 @@ export const App: React.FC = () => {
         ...target,
         updatedAt: new Date().toISOString(),
         confluencePublication: {
-          status: 'scope_missing',
+          status: 'not_published',
           spaceId: input.spaceId,
           spaceKey: input.spaceKey,
           spaceName: input.spaceName,
           pageTitle: input.title,
           errorMessage:
-            'DEMO DATA — Confluence publishing is simulated in Demo Mode and manifest.yml omits write:page:confluence.',
+            'DEMO DATA — Confluence publishing is simulated in Demo Mode without calling live Confluence APIs.',
           requiredManifestScopes: ['write:page:confluence', 'read:space:confluence'],
           remediationNote:
-            'Add write:page:confluence to manifest.yml, deploy, and upgrade installation in Live Mode to publish pages directly.',
+            'Switch to Live Mode to publish directly using the declared read:space:confluence and write:page:confluence scopes.',
         },
         auditHistory: [
           {
@@ -1336,7 +1346,7 @@ export const App: React.FC = () => {
             actorAccountId: 'demo-maya-lin',
             actorDisplayName: 'Maya Lin (Sample)',
             timestamp: new Date().toISOString(),
-            comment: 'Demo Mode Confluence export previewed (write:page:confluence scope not active).',
+            comment: 'Demo Mode Confluence export previewed (live Confluence API not called in Demo Mode).',
             analysisVersion: target.analysisVersion,
           },
           ...target.auditHistory,
@@ -1499,6 +1509,9 @@ export const App: React.FC = () => {
               history={currentHistory}
               activity={currentActivity}
               currentAnalysis={currentAnalysis}
+              releaseReport={mode === 'demo' ? demoReleaseReport : liveReleaseReport}
+              passports={currentPassportsData.passports}
+              pendingWatchAlerts={currentChangeWatch.metrics.pendingReviews}
               isLoading={isAnalyzing || isRefreshing}
               onStartReview={(key) => handleSelectAndAnalyze(key, false, true)}
               onExploreSample={handleExploreSample}
@@ -1543,6 +1556,8 @@ export const App: React.FC = () => {
                 mode === 'demo' ? demoReleaseName : liveReleaseName
               }
               report={mode === 'demo' ? demoReleaseReport : liveReleaseReport}
+              referenceAfterReport={mode === 'demo' ? demoReferenceReadyReport : null}
+              completedTaskCount={currentActivity.filter((a) => a.type === 'task_created').length}
               isLoadingProjects={mode === 'live' && rrLoadingProjects}
               isLoadingVersions={mode === 'live' && rrLoadingVersions}
               isAssessing={mode === 'live' && rrAssessing}
@@ -1781,7 +1796,7 @@ export const App: React.FC = () => {
               <span>{t.text}</span>
               <button
                 type="button"
-                style={{ background: 'none', border: 'none', color: '#9FADBC', cursor: 'pointer', padding: 0 }}
+                style={{ background: 'none', border: 'none', color: '#C6BEAE', cursor: 'pointer', padding: 0 }}
                 onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
                 aria-label="Dismiss notification"
               >

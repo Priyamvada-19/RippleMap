@@ -1,59 +1,146 @@
 :root {
-  /* Core Palette — Engineering Operations & Atlassian Clarity */
-  --rm-canvas: #F7F8FA;
-  --rm-surface: #FFFFFF;
-  --rm-surface-subtle: #F4F5F7;
-  --rm-surface-hover: #EBECF0;
-  --rm-sidebar: #101C2E;
-  --rm-sidebar-border: rgba(255, 255, 255, 0.08);
-  --rm-sidebar-hover: rgba(255, 255, 255, 0.07);
-  --rm-sidebar-active: rgba(24, 104, 219, 0.24);
+  /* =====================================================================
+     RIPPLEMAP — THE ENGINEERING OBSERVATORY (Dark Glassmorphism System)
+     Preserves self-hosted Instrument Serif, Public Sans & IBM Plex Mono
+     ===================================================================== */
 
-  --rm-primary: #1868DB;
-  --rm-primary-hover: #1456B8;
-  --rm-primary-soft: #E9F2FF;
-  --rm-primary-border: #CCE0FF;
+  /* Deep Observatory Canvas */
+  --rm-canvas: #101817;
+  --rm-canvas-deep: #0B1211;
+  --rm-bg-secondary: #151F1E;
+  --rm-sand: rgba(255, 255, 255, 0.08);
 
-  --rm-text: #172B4D;
-  --rm-text-secondary: #44546F;
-  --rm-muted: #626F86;
-  --rm-text-inverse: #F4F5F7;
+  /* Layered Translucent Glass Surfaces */
+  --rm-glass-primary: linear-gradient(155deg, rgba(255, 255, 255, 0.088) 0%, rgba(255, 255, 255, 0.042) 100%);
+  --rm-glass-secondary: rgba(255, 255, 255, 0.044);
+  --rm-glass-hover: rgba(255, 255, 255, 0.085);
+  --rm-glass-floating: rgba(16, 26, 25, 0.84);
+  --rm-glass-hero: linear-gradient(135deg, rgba(87, 197, 160, 0.11) 0%, rgba(21, 31, 30, 0.72) 48%, rgba(101, 207, 203, 0.07) 100%);
 
-  --rm-border: #DFE1E6;
-  --rm-border-strong: #C1C7D0;
+  /* Legacy surface token aliases mapped to dark glass */
+  --rm-surface: rgba(22, 33, 32, 0.66);
+  --rm-surface-raised: rgba(255, 255, 255, 0.068);
+  --rm-surface-subtle: rgba(255, 255, 255, 0.046);
+  --rm-surface-hover: rgba(255, 255, 255, 0.088);
 
-  /* Semantic Status & Risk */
-  --rm-success: #1F845A;
-  --rm-success-bg: #DCFFF1;
-  --rm-success-border: #BAF3DB;
+  /* Dark Translucent Navigation Rail */
+  --rm-sidebar: rgba(12, 20, 19, 0.76);
+  --rm-sidebar-border: rgba(255, 255, 255, 0.1);
+  --rm-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --rm-sidebar-active: linear-gradient(90deg, rgba(87, 197, 160, 0.2) 0%, rgba(101, 207, 203, 0.08) 100%);
 
-  --rm-warning: #B76E00;
-  --rm-warning-bg: #FFF7D6;
-  --rm-warning-border: #F5CD47;
+  /* Atmospheric Accents */
+  --rm-primary: #57C5A0;            /* Emerald */
+  --rm-primary-hover: #6ED4B2;
+  --rm-primary-soft: rgba(87, 197, 160, 0.14);
+  --rm-primary-border: rgba(87, 197, 160, 0.36);
 
-  --rm-danger: #C9372C;
-  --rm-danger-bg: #FFECEB;
-  --rm-danger-border: #FFD5D2;
+  --rm-turquoise: #65CFCB;
+  --rm-cobalt: #78B6E8;
+  --rm-cobalt-soft: rgba(101, 207, 203, 0.13);
+  --rm-cobalt-border: rgba(101, 207, 203, 0.34);
 
-  --rm-high: #C25100;
-  --rm-high-bg: #FFF3EB;
-  --rm-high-border: #FEC59A;
+  --rm-persimmon: #E77D69;          /* Coral */
+  --rm-persimmon-soft: rgba(231, 125, 105, 0.15);
+  --rm-persimmon-border: rgba(231, 125, 105, 0.36);
 
-  --rm-unknown: #626F86;
-  --rm-unknown-bg: #F1F2F4;
-  --rm-unknown-border: #DCDFE4;
+  /* Inks — Accessible High Contrast on Dark Glass */
+  --rm-text: #F1F0E9;
+  --rm-text-secondary: #CBD3CE;
+  --rm-muted: #9BA8A1;
+  --rm-text-inverse: #0E1615;
 
-  /* Typography */
-  --rm-font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --rm-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* Fine Glass Borders & Inner Specular Highlights */
+  --rm-border: rgba(255, 255, 255, 0.115);
+  --rm-border-strong: rgba(255, 255, 255, 0.21);
+  --rm-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --rm-inner-highlight-soft: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 
-  /* Spacing & Shape */
+  /* Controlled Semantic Risk Scale */
+  --rm-success: #57C5A0;
+  --rm-success-bg: rgba(87, 197, 160, 0.13);
+  --rm-success-border: rgba(87, 197, 160, 0.34);
+
+  --rm-warning: #E7AC68;
+  --rm-warning-bg: rgba(231, 172, 104, 0.14);
+  --rm-warning-border: rgba(231, 172, 104, 0.36);
+
+  --rm-danger: #EF766E;
+  --rm-danger-bg: rgba(224, 92, 85, 0.15);
+  --rm-danger-border: rgba(239, 118, 110, 0.38);
+
+  --rm-high: #E77D69;
+  --rm-high-bg: rgba(231, 125, 105, 0.15);
+  --rm-high-border: rgba(231, 125, 105, 0.38);
+
+  --rm-unknown: #A0ACA6;
+  --rm-unknown-bg: rgba(255, 255, 255, 0.065);
+  --rm-unknown-border: rgba(255, 255, 255, 0.14);
+
+  --rm-hypothetical: #99AEEB;
+  --rm-hypothetical-bg: rgba(130, 156, 224, 0.14);
+  --rm-hypothetical-border: rgba(153, 174, 235, 0.38);
+
+  /* Deep Immersive Topology Canvas */
+  --rm-graph-bg: #0D1514;
+  --rm-graph-surface: rgba(22, 34, 33, 0.88);
+  --rm-graph-surface-hover: rgba(34, 52, 49, 0.94);
+  --rm-graph-border: rgba(255, 255, 255, 0.13);
+  --rm-graph-text: #F1F0E9;
+  --rm-graph-muted: #9BA8A1;
+
+  /* Typography — Preserved Self-Hosted System */
+  --rm-font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --rm-font-sans: 'Public Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --rm-font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
+  /* Controlled Responsive Type Scale */
+  --rm-text-display: clamp(2rem, 2.2vw + 1.05rem, 2.6rem);
+  --rm-text-section: clamp(1.3125rem, 0.85vw + 0.95rem, 1.65rem);
+  --rm-text-sub: 1.125rem;
+  --rm-text-card: 1rem;
+  --rm-text-body: 0.90625rem;
+  --rm-text-nav: 0.84375rem;
+  --rm-text-btn: 0.84375rem;
+  --rm-text-meta: 0.75rem;
+  --rm-text-code: 0.78125rem;
+  --rm-text-metric: clamp(1.85rem, 1.6vw + 1.15rem, 2.45rem);
+
+  /* Leading & Reading Measure */
+  --rm-leading-display: 1.08;
+  --rm-leading-section: 1.2;
+  --rm-leading-ui: 1.38;
+  --rm-leading-body: 1.58;
+  --rm-leading-doc: 1.68;
+  --rm-measure-editorial: 62ch;
+  --rm-measure-doc: 68ch;
+
+  /* Tracking */
+  --rm-track-display: -0.012em;
+  --rm-track-section: -0.008em;
+  --rm-track-body: 0;
+  --rm-track-meta: 0.065em;
+
+  /* Refined Observatory Radii */
   --rm-radius-xs: 4px;
-  --rm-radius-sm: 6px;
-  --rm-radius-md: 8px;
-  --rm-radius-lg: 10px;
-  --rm-shadow-xs: 0 1px 1px rgba(9, 30, 66, 0.06);
-  --rm-shadow-sm: 0 1px 3px rgba(9, 30, 66, 0.08), 0 0 1px rgba(9, 30, 66, 0.12);
-  --rm-shadow-md: 0 8px 24px rgba(9, 30, 66, 0.14), 0 0 1px rgba(9, 30, 66, 0.16);
-  --rm-transition: 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --rm-radius-sm: 8px;
+  --rm-radius-md: 12px;
+  --rm-radius-lg: 16px;
+
+  /* Layered Glass Elevation & Glow */
+  --rm-shadow-xs: 0 2px 8px rgba(0, 0, 0, 0.24), var(--rm-inner-highlight-soft);
+  --rm-shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.34), var(--rm-inner-highlight);
+  --rm-shadow-md: 0 18px 48px rgba(0, 0, 0, 0.52), var(--rm-inner-highlight);
+  --rm-shadow-glow: 0 0 36px rgba(87, 197, 160, 0.14);
+
+  /* Backdrop Blur Tiers */
+  --rm-blur-sm: blur(10px);
+  --rm-blur-md: blur(16px);
+  --rm-blur-lg: blur(24px);
+
+  /* Vertical Rhythm */
+  --rm-space-section: 24px;
+  --rm-space-card: 22px 24px;
+
+  --rm-transition: 180ms cubic-bezier(0.22, 0.85, 0.3, 1);
 }

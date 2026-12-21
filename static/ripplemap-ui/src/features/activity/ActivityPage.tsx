@@ -120,8 +120,8 @@ export const ActivityPage: React.FC<ActivityPageProps> = ({
       <div className="rm-grid-2">
         <section className="rm-card">
           <div className="rm-card-header">
-            <h2 className="rm-card-title">
-              <Activity size={15} /> Engineering Intelligence Timeline ({filteredActivity.length})
+            <h2 className="rm-editorial-heading" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Activity size={17} color="var(--rm-primary)" /> Engineering Intelligence Timeline ({filteredActivity.length})
             </h2>
           </div>
           {filteredActivity.length === 0 ? (
@@ -135,16 +135,16 @@ export const ActivityPage: React.FC<ActivityPageProps> = ({
                 return (
                   <div key={ev.id} className="rm-card-compact">
                     <div className="rm-flex-between" style={{ marginBottom: 4 }}>
-                      <strong style={{ fontSize: 13 }}>{ev.title}</strong>
-                      <span className={`rm-badge ${isWrite ? 'rm-badge-low' : 'rm-badge-primary'}`}>
+                      <strong style={{ fontSize: 14, fontWeight: 600 }}>{ev.title}</strong>
+                      <span className={`rm-badge rm-mono ${isWrite ? 'rm-badge-low' : 'rm-badge-primary'}`}>
                         {isWrite ? 'Executed Jira Write' : ev.type.replace('_', ' ')}
                       </span>
                     </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--rm-text-secondary)', marginBottom: 7 }}>
+                    <div style={{ fontSize: 13.5, lineHeight: 1.5, color: 'var(--rm-text-secondary)', marginBottom: 8 }}>
                       {ev.detail}
                     </div>
                     <div className="rm-flex-between" style={{ flexWrap: 'wrap' }}>
-                      <span className="rm-muted rm-mono" style={{ fontSize: 11 }}>
+                      <span className="rm-muted rm-mono" style={{ fontSize: 11.5 }}>
                         {new Date(ev.timestamp).toLocaleString()}
                       </span>
                       <div className="rm-flex-center">
@@ -175,8 +175,8 @@ export const ActivityPage: React.FC<ActivityPageProps> = ({
 
         <section className="rm-card">
           <div className="rm-card-header">
-            <h2 className="rm-card-title">
-              <CheckCircle2 size={15} color="var(--rm-success)" /> Confirmed Jira Tasks Created ({createdTasks.length})
+            <h2 className="rm-editorial-heading" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <CheckCircle2 size={17} color="var(--rm-success)" /> Confirmed Jira Tasks ({createdTasks.length})
             </h2>
           </div>
           {createdTasks.length === 0 ? (

@@ -10,6 +10,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { NodeDetailsDrawer } from '../../components/NodeDetailsDrawer';
+import { RippleMark } from '../../components/RippleMark';
 import { RiskMeter } from '../../components/RiskMeter';
 import {
   ConfidenceBadge,
@@ -20,11 +21,13 @@ import {
 import { openAtlassianUrl } from '../../services/bridgeClient';
 import type {
   ImpactAnalysis,
+  ImpactEdge,
   ImpactNode,
   IssueSummaryItem,
   RecommendedAction,
 } from '../../types';
 import { DependencyGraph } from './DependencyGraph';
+import { ImpactTrail } from './ImpactTrail';
 
 interface ImpactExplorerPageProps {
   mode: 'live' | 'demo';
@@ -55,7 +58,9 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
   const [search, setSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState('ALL');
   const [selectedNode, setSelectedNode] = useState<ImpactNode | null>(null);
+  const [selectedEdge, setSelectedEdge] = useState<ImpactEdge | null>(null);
   const [drawerNode, setDrawerNode] = useState<ImpactNode | null>(null);
+  const [drawerEdge, setDrawerEdge] = useState<ImpactEdge | null>(null);
   const [rightTab, setRightTab] = useState<'inspect' | 'evidence' | 'actions'>('inspect');
   const [expandedEvidenceId, setExpandedEvidenceId] = useState<string | null>(null);
 
@@ -102,9 +107,14 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
     return analysis.evidence.filter((ev) => activeInspectionNode.evidenceIds.includes(ev.id));
   }, [activeInspectionNode, analysis]);
 
+  const handleSelectEdge = (edge: ImpactEdge) => {
+    setSelectedEdge(edge);
+    setRightTab('inspect');
+  };
+
   return (
     <div className="rm-explorer-layout">
-      {/* LEFT PANEL — Issue context & controls */}
+      {/* LEFT PANEL — Issue context & selector */}
       <section className="rm-card rm-panel-scroll" aria-label="Issue context and controls">
         <div className="rm-card-header">
           <h2 className="rm-card-title">Issue Context</h2>
@@ -119,13 +129,13 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
 
         {analysis ? (
           <div className="rm-card-compact" style={{ background: 'var(--rm-surface-subtle)', marginBottom: 12 }}>
-            <div className="rm-flex-between" style={{ marginBottom: 4 }}>
-              <strong className="rm-mono" style={{ fontSize: 13.5 }}>
+            <div className="rm-flex-between" style={{ marginBottom: 5 }}>
+              <strong className="rm-mono" style={{ fontSize: 13.5, fontWeight: 600 }}>
                 {analysis.rootIssue.key}
               </strong>
               <span className="rm-badge rm-badge-neutral">{analysis.rootIssue.status}</span>
             </div>
-            <div style={{ fontWeight: 600, fontSize: 12.5, marginBottom: 6 }}>
+            <div style={{ fontWeight: 500, fontSize: 13.5, lineHeight: 1.4, marginBottom: 7 }}>
               {analysis.rootIssue.summary}
             </div>
             <div className="rm-muted" style={{ fontSize: 11.5, display: 'grid', gap: 2 }}>
@@ -156,7 +166,7 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
               onClick={() => onSelectAndAnalyze(analysis.rootIssue.key, true)}
             >
               <RefreshCw size={12} />
-              {isAnalyzing ? 'Refreshing review...' : 'Re-run change review'}
+              <span>{isAnalyzing ? 'Refreshing...' : 'Re-run review'}</span>
             </button>
             {onCreatePassportFromIssue && (
               <button
@@ -166,14 +176,14 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                 onClick={() => onCreatePassportFromIssue(analysis.rootIssue.key)}
               >
                 <FileCheck2 size={12} />
-                Create Change Review Passport
+                <span>Create Passport</span>
               </button>
             )}
           </div>
         ) : null}
 
-        <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 6 }}>
-          Switch workspace issue
+        <div className="rm-section-kicker" style={{ marginBottom: 6 }}>
+          Workspace issues
         </div>
         <div className="rm-list-stack" style={{ gap: 7, marginBottom: 10 }}>
           <div style={{ position: 'relative' }}>
@@ -215,13 +225,17 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                 type="button"
                 className={`rm-issue-row ${selectedIssueKey === issue.key ? 'selected' : ''}`}
                 style={{ textAlign: 'left', width: '100%' }}
-                onClick={() => onSelectAndAnalyze(issue.key)}
+                onClick={() => {
+                  setSelectedNode(null);
+                  setSelectedEdge(null);
+                  onSelectAndAnalyze(issue.key);
+                }}
               >
                 <div className="rm-flex-between" style={{ marginBottom: 2 }}>
                   <span className="rm-mono" style={{ fontWeight: 700, fontSize: 12 }}>
                     {issue.key}
                   </span>
-                  <span className="rm-badge rm-badge-neutral">{issue.priority}</span>
+                  <span className="rm-muted rm-mono" style={{ fontSize: 10.5 }}>{issue.priority}</span>
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 500 }}>{issue.summary}</div>
               </button>
@@ -230,47 +244,67 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
         </div>
       </section>
 
-      {/* CENTER — Interactive Dependency Graph */}
-      <section aria-label="Interactive dependency graph">
+      {/* CENTER — Signature Dark Graph Canvas + Evidence-Backed Impact Trail */}
+      <section className="rm-list-stack" style={{ gap: 12, minWidth: 0 }} aria-label="Interactive dependency graph">
         {error && (
-          <div className="rm-alert rm-alert-error" style={{ marginBottom: 10 }}>
+          <div className="rm-alert rm-alert-error">
             <ShieldAlert size={15} />
             <span>{error}</span>
           </div>
         )}
         {isAnalyzing ? (
-          <div className="rm-card" style={{ minHeight: 580, padding: 24 }}>
+          <div className="rm-card" style={{ minHeight: 540, padding: 24 }}>
+            <div className="rm-flex-center" style={{ gap: 10, marginBottom: 16 }}>
+              <RippleMark size={28} animated />
+              <span className="rm-section-kicker">Tracing verified &amp; inferred impact ripples…</span>
+            </div>
             <div className="rm-skeleton" style={{ height: 22, width: 240, marginBottom: 14 }} />
-            <div className="rm-skeleton" style={{ height: 480, width: '100%' }} />
+            <div className="rm-skeleton" style={{ height: 430, width: '100%' }} />
           </div>
         ) : !analysis ? (
           <div
             className="rm-card"
-            style={{ minHeight: 580, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            style={{ minHeight: 540, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           >
-            <div style={{ textAlign: 'center', maxWidth: 400 }}>
-              <h3 style={{ marginTop: 0 }}>Select or look up a Jira issue</h3>
-              <p className="rm-muted">
+            <div style={{ textAlign: 'center', maxWidth: 420, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+              <RippleMark size={52} animated />
+              <h3 className="rm-editorial-heading" style={{ marginTop: 4 }}>Select or look up a Jira issue</h3>
+              <p className="rm-muted" style={{ fontSize: 14, lineHeight: 1.55, margin: 0 }}>
                 RippleMap traverses verified Jira links, Confluence specs, and Teamwork Graph connections to visualize downstream impact.
               </p>
-              <button type="button" className="rm-btn rm-btn-primary" onClick={onOpenNewReview}>
+              <button type="button" className="rm-btn rm-btn-primary" style={{ marginTop: 4 }} onClick={onOpenNewReview}>
                 New Impact Review
               </button>
             </div>
           </div>
         ) : (
-          <DependencyGraph
-            analysis={analysis}
-            selectedNodeId={activeInspectionNode?.id ?? null}
-            onSelectNode={(node) => {
-              setSelectedNode(node);
-              setRightTab('inspect');
-            }}
-          />
+          <>
+            <DependencyGraph
+              analysis={analysis}
+              selectedNodeId={activeInspectionNode?.id ?? null}
+              selectedEdgeId={selectedEdge?.id ?? null}
+              onSelectNode={(node) => {
+                setSelectedEdge(null);
+                setSelectedNode(node);
+                setRightTab('inspect');
+              }}
+              onSelectEdge={handleSelectEdge}
+            />
+            <ImpactTrail
+              analysis={analysis}
+              selectedNodeId={activeInspectionNode?.id ?? null}
+              onSelectNode={(node) => {
+                setSelectedEdge(null);
+                setSelectedNode(node);
+                setRightTab('inspect');
+              }}
+              onSelectEdge={handleSelectEdge}
+            />
+          </>
         )}
       </section>
 
-      {/* RIGHT PANEL — Impact Inspection, Evidence & Suggested Next Steps */}
+      {/* RIGHT PANEL — Contextual Inspection, Evidence & Actions */}
       <section className="rm-card rm-panel-scroll" aria-label="Impact inspection and evidence panel">
         {!analysis ? (
           <div className="rm-muted">No impact review loaded.</div>
@@ -278,41 +312,54 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
           <div className="rm-list-stack" style={{ gap: 12 }}>
             <RiskMeter risk={analysis.risk} compact />
 
-            {/* Compact Impact Summary Grid */}
+            {/* Compact hairline impact counters */}
             <div
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                gap: 6,
+                border: '1px solid var(--rm-border)',
+                borderRadius: 'var(--rm-radius-sm)',
+                background: 'var(--rm-surface-raised)',
+                overflow: 'hidden',
               }}
             >
-              <div className="rm-card-compact" style={{ padding: '6px 8px', textAlign: 'center' }}>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{analysis.stats.directCount}</div>
-                <div className="rm-muted" style={{ fontSize: 10.5 }}>Direct</div>
-              </div>
-              <div className="rm-card-compact" style={{ padding: '6px 8px', textAlign: 'center' }}>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{analysis.stats.indirectCount}</div>
-                <div className="rm-muted" style={{ fontSize: 10.5 }}>Indirect</div>
-              </div>
-              <div className="rm-card-compact" style={{ padding: '6px 8px', textAlign: 'center' }}>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{analysis.stats.inferredCount}</div>
-                <div className="rm-muted" style={{ fontSize: 10.5 }}>Inferred</div>
-              </div>
-              <div className="rm-card-compact" style={{ padding: '6px 8px', textAlign: 'center' }}>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{analysis.stats.affectedTeamsCount}</div>
-                <div className="rm-muted" style={{ fontSize: 10.5 }}>Teams</div>
-              </div>
+              {[
+                { label: 'Direct', val: analysis.stats.directCount },
+                { label: 'Indirect', val: analysis.stats.indirectCount },
+                { label: 'Inferred', val: analysis.stats.inferredCount },
+                { label: 'Teams', val: analysis.stats.affectedTeamsCount },
+              ].map((stat, idx) => (
+                <div
+                  key={stat.label}
+                  style={{
+                    padding: '7px 6px',
+                    textAlign: 'center',
+                    borderRight: idx < 3 ? '1px solid var(--rm-border)' : undefined,
+                  }}
+                >
+                  <div className="rm-serif" style={{ fontWeight: 400, fontSize: 22, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums' }}>
+                    {stat.val}
+                  </div>
+                  <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>
+                    {stat.label}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {highestRiskDependency && (
               <div
                 className="rm-card-compact"
                 style={{ cursor: 'pointer', background: 'var(--rm-surface-subtle)' }}
-                onClick={() => setSelectedNode(highestRiskDependency)}
+                onClick={() => {
+                  setSelectedEdge(null);
+                  setSelectedNode(highestRiskDependency);
+                  setRightTab('inspect');
+                }}
               >
-                <div className="rm-muted" style={{ fontSize: 11 }}>Highest-risk dependency</div>
-                <div className="rm-flex-between" style={{ marginTop: 2 }}>
-                  <strong style={{ fontSize: 12.5 }}>{highestRiskDependency.key}</strong>
+                <div className="rm-section-kicker">Highest-risk dependency</div>
+                <div className="rm-flex-between" style={{ marginTop: 3 }}>
+                  <strong className="rm-mono" style={{ fontSize: 12.5 }}>{highestRiskDependency.key}</strong>
                   <RiskBadge level={highestRiskDependency.riskLevel} score={highestRiskDependency.riskScore} />
                 </div>
               </div>
@@ -332,7 +379,7 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                 className={`rm-btn rm-btn-sm ${rightTab === 'evidence' ? 'rm-btn-primary' : ''}`}
                 onClick={() => setRightTab('evidence')}
               >
-                Impact evidence ({analysis.evidence.length})
+                Evidence ({analysis.evidence.length})
               </button>
               <button
                 type="button"
@@ -343,36 +390,76 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
               </button>
             </div>
 
-            {rightTab === 'inspect' && activeInspectionNode && (
+            {rightTab === 'inspect' && selectedEdge && (
+              <div className="rm-card-compact">
+                <div className="rm-flex-between" style={{ marginBottom: 4 }}>
+                  <span className="rm-section-kicker">Selected Relationship</span>
+                  <button
+                    type="button"
+                    className="rm-btn rm-btn-ghost rm-btn-sm"
+                    onClick={() => {
+                      setDrawerNode(null);
+                      setDrawerEdge(selectedEdge);
+                    }}
+                  >
+                    Expand
+                  </button>
+                </div>
+                <div className="rm-mono" style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
+                  {selectedEdge.label}
+                </div>
+                <div className="rm-flex-center" style={{ flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
+                  <TierBadge tier={selectedEdge.tier} verified={selectedEdge.verified} />
+                  <SourceBadge source={selectedEdge.sourceSystem} />
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--rm-text-secondary)', marginBottom: 8 }}>
+                  {analysis.nodes.find((n) => n.id === selectedEdge.source)?.key || selectedEdge.source}{' '}
+                  →{' '}
+                  {analysis.nodes.find((n) => n.id === selectedEdge.target)?.key || selectedEdge.target}
+                </div>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-sm"
+                  onClick={() => setSelectedEdge(null)}
+                >
+                  Back to node inspection
+                </button>
+              </div>
+            )}
+
+            {rightTab === 'inspect' && !selectedEdge && activeInspectionNode && (
               <div className="rm-list-stack" style={{ gap: 10 }}>
                 <div className="rm-card-compact">
                   <div className="rm-flex-between" style={{ marginBottom: 4 }}>
-                    <span className="rm-muted" style={{ fontSize: 11, textTransform: 'uppercase' }}>
+                    <span className="rm-section-kicker">
                       {activeInspectionNode.entityType.replace('_', ' ')}
                     </span>
                     <button
                       type="button"
                       className="rm-btn rm-btn-ghost rm-btn-sm"
-                      onClick={() => setDrawerNode(activeInspectionNode)}
+                      onClick={() => {
+                        setDrawerEdge(null);
+                        setDrawerNode(activeInspectionNode);
+                      }}
                     >
                       Expand drawer
                     </button>
                   </div>
-                  <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
+                  <div className="rm-serif" style={{ fontWeight: 400, fontSize: 21, lineHeight: 1.18, marginBottom: 8 }}>
                     {activeInspectionNode.label}
                   </div>
-                  <div className="rm-flex-center" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
+                  <div className="rm-flex-center" style={{ flexWrap: 'wrap', marginBottom: 9 }}>
                     <RiskBadge level={activeInspectionNode.riskLevel} score={activeInspectionNode.riskScore} />
                     <TierBadge tier={activeInspectionNode.tier} verified={activeInspectionNode.verified} />
                     <SourceBadge source={activeInspectionNode.sourceSystem} />
                   </div>
-                  <div style={{ fontSize: 12, marginBottom: 6 }}>
-                    <strong>Source relationship:</strong> {activeInspectionNode.relationshipToRoot}
+                  <div style={{ fontSize: 13.5, marginBottom: 6 }}>
+                    <strong>Relationship:</strong> {activeInspectionNode.relationshipToRoot}
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--rm-text-secondary)', marginBottom: 8 }}>
+                  <div style={{ fontSize: 13.5, lineHeight: 1.52, color: 'var(--rm-text-secondary)', marginBottom: 9 }}>
                     {activeInspectionNode.impactExplanation}
                   </div>
-                  <div className="rm-flex-between" style={{ fontSize: 12, marginBottom: 8 }}>
+                  <div className="rm-flex-between" style={{ fontSize: 12, marginBottom: 6 }}>
                     <span>
                       <strong>Owner:</strong> {activeInspectionNode.ownerName || 'Not known'}
                     </span>
@@ -380,6 +467,11 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                       level={activeInspectionNode.verified ? analysis.risk.confidenceLevel : 'Low'}
                     />
                   </div>
+                  {activeInspectionNode.updatedAt && (
+                    <div className="rm-muted rm-mono" style={{ fontSize: 10.5, marginBottom: 8 }}>
+                      Last updated: {new Date(activeInspectionNode.updatedAt).toLocaleString()}
+                    </div>
+                  )}
 
                   <button
                     type="button"
@@ -396,28 +488,38 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                     onClick={() => openAtlassianUrl(activeInspectionNode.url)}
                   >
                     <ExternalLink size={12} />
-                    Open source in Atlassian
+                    <span>Open source in Atlassian</span>
                   </button>
                 </div>
 
-                {/* Inline evidence for selected node */}
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                  <div className="rm-section-kicker" style={{ marginBottom: 6 }}>
                     Evidence for {activeInspectionNode.key} ({matchedEvidenceForActive.length})
                   </div>
-                  {matchedEvidenceForActive.map((ev) => (
-                    <div key={ev.id} className="rm-card-compact" style={{ marginBottom: 6 }}>
-                      <div className="rm-flex-between" style={{ marginBottom: 3 }}>
-                        <strong style={{ fontSize: 12 }}>{ev.title}</strong>
-                        <span className={`rm-badge ${ev.verified ? 'rm-badge-low' : 'rm-badge-medium'}`}>
-                          {ev.verified ? 'Verified' : 'Inferred'}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--rm-text-secondary)' }}>
-                        {ev.summary}
-                      </div>
+                  {matchedEvidenceForActive.length === 0 ? (
+                    <div className="rm-muted" style={{ fontSize: 12 }}>
+                      No standalone evidence records attached beyond graph structure.
                     </div>
-                  ))}
+                  ) : (
+                    matchedEvidenceForActive.map((ev) => (
+                      <div key={ev.id} className="rm-card-compact" style={{ marginBottom: 6 }}>
+                        <div className="rm-flex-between" style={{ marginBottom: 3 }}>
+                          <strong style={{ fontSize: 12 }}>{ev.title}</strong>
+                          <span className={`rm-badge ${ev.verified ? 'rm-badge-low' : 'rm-badge-medium'}`}>
+                            {ev.verified ? 'Observed' : 'Inferred'}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--rm-text-secondary)' }}>
+                          {ev.summary}
+                        </div>
+                        {ev.timestamp && (
+                          <div className="rm-muted rm-mono" style={{ fontSize: 10.5, marginTop: 4 }}>
+                            {new Date(ev.timestamp).toLocaleString()}
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             )}
@@ -446,13 +548,18 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                           <strong style={{ fontSize: 12 }}>{ev.title}</strong>
                         </div>
                         <span className={`rm-badge ${ev.verified ? 'rm-badge-low' : 'rm-badge-medium'}`}>
-                          {ev.verified ? 'Verified' : 'Inferred'}
+                          {ev.verified ? 'Observed' : 'Inferred'}
                         </span>
                       </button>
                       {isOpen && (
                         <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--rm-border)', fontSize: 12 }}>
                           <div><strong>Origin:</strong> {ev.sourceType} ({ev.sourceSystem})</div>
                           <div><strong>Source key:</strong> <span className="rm-mono">{ev.sourceKey}</span></div>
+                          {ev.timestamp && (
+                            <div className="rm-mono rm-muted" style={{ fontSize: 11 }}>
+                              Recorded: {new Date(ev.timestamp).toLocaleString()}
+                            </div>
+                          )}
                           <div style={{ marginTop: 4, color: 'var(--rm-text-secondary)' }}>{ev.summary}</div>
                           {ev.url && (
                             <button
@@ -461,7 +568,7 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                               style={{ marginTop: 6 }}
                               onClick={() => openAtlassianUrl(ev.url)}
                             >
-                              <ExternalLink size={12} /> Open source in Atlassian
+                              <ExternalLink size={12} /> Open source
                             </button>
                           )}
                         </div>
@@ -488,7 +595,7 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                     </div>
                     {rec.executedIssueKey ? (
                       <div className="rm-alert rm-alert-success" style={{ padding: '6px 9px', fontSize: 12 }}>
-                        Created Jira task <strong>{rec.executedIssueKey}</strong>
+                        Completed: created Jira task <strong className="rm-mono">{rec.executedIssueKey}</strong>
                       </div>
                     ) : rec.canCreateJiraTask ? (
                       <button
@@ -497,7 +604,7 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                         onClick={() => onRequestCreateTask(rec)}
                       >
                         <PlusCircle size={13} />
-                        Create Jira Task
+                        <span>Review & create task</span>
                       </button>
                     ) : null}
                   </div>
@@ -510,13 +617,19 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
 
       <NodeDetailsDrawer
         node={drawerNode}
+        edge={drawerEdge}
+        allNodes={analysis?.nodes ?? []}
         evidenceList={analysis?.evidence ?? []}
         confidenceLevel={analysis?.risk.confidenceLevel ?? 'Medium'}
         confidenceScore={analysis?.risk.confidenceScore ?? 50}
         mode={mode}
-        onClose={() => setDrawerNode(null)}
+        onClose={() => {
+          setDrawerNode(null);
+          setDrawerEdge(null);
+        }}
         onAnalyzeIssue={(key) => {
           setDrawerNode(null);
+          setDrawerEdge(null);
           onSelectAndAnalyze(key, true);
         }}
       />

@@ -6,22 +6,22 @@ import {
   BookOpen,
   CheckCircle2,
   Compass,
-  GitBranch,
-  Layers,
   Play,
   Rocket,
   Search,
-  ShieldAlert,
 } from 'lucide-react';
+import { RippleMark } from '../../components/RippleMark';
 import { RiskBadge } from '../../components/StatusBadge';
 import { lookupLiveIssue } from '../../services/bridgeClient';
 import type {
   ActivityEvent,
   AnalysisHistoryItem,
+  ChangeReviewPassport,
   DashboardPage,
   ImpactAnalysis,
   IntegrationStatus,
   IssueSummaryItem,
+  ReleaseReadinessReport,
 } from '../../types';
 
 interface OverviewPageProps {
@@ -34,6 +34,9 @@ interface OverviewPageProps {
   history: AnalysisHistoryItem[];
   activity: ActivityEvent[];
   currentAnalysis: ImpactAnalysis | null;
+  releaseReport?: ReleaseReadinessReport | null;
+  passports?: ChangeReviewPassport[];
+  pendingWatchAlerts?: number;
   isLoading: boolean;
   onStartReview: (issueKey: string) => void;
   onExploreSample: () => void;
@@ -50,6 +53,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   history,
   activity,
   currentAnalysis,
+  releaseReport,
+  passports = [],
+  pendingWatchAlerts = 0,
   isLoading,
   onStartReview,
   onExploreSample,
@@ -62,10 +68,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   const [verifiedPreview, setVerifiedPreview] = useState<IssueSummaryItem | null>(null);
   const [isCheckingIssue, setIsCheckingIssue] = useState(false);
 
-  // Table state for Section B
   const [tableSearch, setTableSearch] = useState('');
   const [tableRiskFilter, setTableRiskFilter] = useState<'ALL' | 'HIGH_CRIT'>('ALL');
-  const [sortBy, setSortBy] = useState<'date' | 'score' | 'deps'>('date');
+  const [sortBy, setSortBy] = useState<'date' | 'score' | 'deps'>('score');
   const [sortAsc, setSortAsc] = useState(false);
   const [showHowItWorks, setShowHowItWorks] = useState(false);
 
@@ -84,31 +89,51 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
     [issues, projectFilter]
   );
 
-  // Summary strip counts (strictly distinguish unavailable vs actual 0)
-  const reviewsCompleted = liveDataUnavailable ? null : history.length;
-  const dependenciesIdentified = liveDataUnavailable
+  // Strictly real, non-fabricated engineering signals
+  const activeChangesCount = liveDataUnavailable ? null : Math.max(issues.length, history.length);
+  const riskyChangesCount = liveDataUnavailable
+    ? null
+    : history.filter((h) => h.riskLevel === 'High' || h.riskLevel === 'Critical').length;
+
+  const affectedReleasesSet = useMemo(() => {
+    const rels = new Set<string>();
+    if (releaseReport?.releaseName) rels.add(releaseReport.releaseName);
+    if (currentAnalysis) {
+      currentAnalysis.rootIssue.fixVersions.forEach((v) => v && rels.add(v));
+    }
+    return Array.from(rels);
+  }, [currentAnalysis, releaseReport]);
+
+  const affectedReleasesCount = liveDataUnavailable ? null : affectedReleasesSet.length;
+
+  const unresolvedBlockersCount = liveDataUnavailable
+    ? null
+    : releaseReport
+      ? releaseReport.blockingConditions.length
+      : currentAnalysis
+        ? currentAnalysis.edges.filter(
+            (e) => e.relationship === 'BLOCKS' || e.relationship === 'IS_BLOCKED_BY'
+          ).length
+        : 0;
+
+  const updatedDependenciesCount = liveDataUnavailable
     ? null
     : currentAnalysis
       ? currentAnalysis.nodes.filter((n) => n.id !== `issue:${currentAnalysis.rootIssue.key}`).length
       : history.reduce((sum, h) => sum + h.connectedEntities, 0);
-  const teamsPotentiallyAffected = liveDataUnavailable
-    ? null
-    : currentAnalysis
-      ? currentAnalysis.teams.length
-      : history.reduce((max, h) => Math.max(max, h.affectedTeams), 0);
-  const changesNeedingAttention = liveDataUnavailable
-    ? null
-    : history.filter((h) => h.riskLevel === 'High' || h.riskLevel === 'Critical').length;
 
-  const attentionReviews = useMemo(
-    () =>
-      history.filter(
-        (h) => h.riskLevel === 'High' || h.riskLevel === 'Critical'
-      ),
-    [history]
-  );
+  const passportStatusByIssue = useMemo(() => {
+    const map = new Map<string, ChangeReviewPassport>();
+    for (const p of passports) {
+      const existing = map.get(p.issueKey);
+      if (!existing || Date.parse(p.updatedAt) > Date.parse(existing.updatedAt)) {
+        map.set(p.issueKey, p);
+      }
+    }
+    return map;
+  }, [passports]);
 
-  const sortedHistory = useMemo(() => {
+  const sortedChanges = useMemo(() => {
     const q = tableSearch.trim().toLowerCase();
     const list = history.filter((h) => {
       if (tableRiskFilter === 'HIGH_CRIT' && h.riskLevel !== 'High' && h.riskLevel !== 'Critical') {
@@ -133,7 +158,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
     return currentAnalysis.nodes
       .filter((n) => n.id !== `issue:${currentAnalysis.rootIssue.key}`)
       .sort((a, b) => b.riskScore - a.riskScore)
-      .slice(0, 5);
+      .slice(0, 4);
   }, [currentAnalysis]);
 
   const handleReviewChangeSubmit = async (e: React.FormEvent) => {
@@ -155,7 +180,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
       const exists = issues.find((i) => i.key === candidate);
       if (!exists) {
         setLookupError(
-          `Issue ${candidate} does not exist in the Demo Workspace. Select PAY-104, AUTH-42, CHK-218, or PLAT-89.`
+          `Issue ${candidate} does not exist in the Demo Workspace. Select ${issues.map((i) => i.key).join(', ')}.`
         );
         return;
       }
@@ -186,366 +211,777 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
     }
   };
 
-  return (
-    <div className="rm-list-stack" style={{ gap: 16 }}>
-      {/* Workspace Connection Strip */}
-      <div
-        className="rm-card-compact rm-flex-between"
-        style={{ flexWrap: 'wrap', gap: 10, background: 'var(--rm-surface)' }}
-      >
-        <div className="rm-flex-center" style={{ flexWrap: 'wrap', gap: 12 }}>
-          <span style={{ fontSize: 12.5 }}>
-            Workspace: <strong>{workspaceLabel}</strong>
-          </span>
-          <span className="rm-muted">·</span>
-          <span className="rm-flex-center" style={{ fontSize: 12.5 }}>
-            Jira:
-            <span
-              className={`rm-badge ${
-                jiraConnected ? 'rm-badge-low' : 'rm-badge-medium'
-              }`}
-            >
-              {jiraConnected ? 'Connected' : jiraStatus?.status === 'awaiting_authorization' ? 'Authorization required' : 'Unavailable'}
-            </span>
-          </span>
-          <span className="rm-muted">·</span>
-          <span className="rm-muted" style={{ fontSize: 12 }}>
-            Last refresh:{' '}
-            {lastRefreshedAt ? new Date(lastRefreshedAt).toLocaleString() : 'Not yet refreshed'}
-          </span>
-        </div>
-        <span className={`rm-badge ${mode === 'live' ? 'rm-badge-low' : 'rm-badge-primary'}`}>
-          {mode === 'live' ? 'Live Workspace' : 'Demo Workspace'}
-        </span>
-      </div>
+  const decisionLabelForIssue = (issueKey: string): string => {
+    const p = passportStatusByIssue.get(issueKey);
+    if (!p) return 'No passport';
+    if (p.requiresReassessment) return 'Reassessment due';
+    switch (p.workflowStatus) {
+      case 'APPROVED':
+        return 'Approved';
+      case 'VERIFIED':
+        return 'Verified';
+      case 'CHANGES_REQUESTED':
+        return 'Changes requested';
+      case 'IN_REVIEW':
+        return 'In review';
+      default:
+        return 'Draft';
+    }
+  };
 
-      {/* Primary Action Area: Start with a change */}
-      <section className="rm-card" aria-labelledby="rm-start-change-heading">
-        <div className="rm-flex-between" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
-          <div>
-            <h2 id="rm-start-change-heading" className="rm-card-title" style={{ fontSize: 15 }}>
-              Start with a change
+  // Real-data orbital points for the hero ripple visualization (no fabricated nodes)
+  const heroRippleNodes = useMemo(() => {
+    if (!currentAnalysis) return [];
+    const rootId = `issue:${currentAnalysis.rootIssue.key}`;
+    const others = currentAnalysis.nodes.filter((n) => n.id !== rootId).slice(0, 12);
+    const direct = others.filter((n) => n.tier === 'direct');
+    const outer = others.filter((n) => n.tier !== 'direct');
+    const points: Array<{
+      id: string;
+      x: number;
+      y: number;
+      color: string;
+      tier: 'direct' | 'outer';
+      key: string;
+    }> = [];
+    const colorFor = (lvl: string) =>
+      lvl === 'Critical'
+        ? '#EF766E'
+        : lvl === 'High'
+          ? '#E77D69'
+          : lvl === 'Medium'
+            ? '#E7AC68'
+            : '#57C5A0';
+
+    direct.forEach((n, idx) => {
+      const a = (idx / Math.max(1, direct.length)) * Math.PI * 2 - Math.PI / 2;
+      points.push({
+        id: n.id,
+        x: 130 + Math.cos(a) * 52,
+        y: 100 + Math.sin(a) * 52,
+        color: colorFor(n.riskLevel),
+        tier: 'direct',
+        key: n.key,
+      });
+    });
+    outer.forEach((n, idx) => {
+      const a = (idx / Math.max(1, outer.length)) * Math.PI * 2 - Math.PI / 4;
+      points.push({
+        id: n.id,
+        x: 130 + Math.cos(a) * 86,
+        y: 100 + Math.sin(a) * 82,
+        color: colorFor(n.riskLevel),
+        tier: 'outer',
+        key: n.key,
+      });
+    });
+    return points;
+  }, [currentAnalysis]);
+
+  const riskyBarPct =
+    activeChangesCount && activeChangesCount > 0 && riskyChangesCount !== null
+      ? Math.min(100, Math.round((riskyChangesCount / activeChangesCount) * 100))
+      : 0;
+  const reviewedBarPct =
+    activeChangesCount && activeChangesCount > 0
+      ? Math.min(100, Math.round((history.length / activeChangesCount) * 100))
+      : 0;
+  const blockersBarPct =
+    unresolvedBlockersCount && unresolvedBlockersCount > 0
+      ? Math.min(100, unresolvedBlockersCount * 20)
+      : 0;
+  const releaseBarPct =
+    affectedReleasesCount && affectedReleasesCount > 0
+      ? Math.min(100, affectedReleasesCount * 33)
+      : 0;
+  const depsBarPct =
+    updatedDependenciesCount && updatedDependenciesCount > 0
+      ? Math.min(100, Math.round((updatedDependenciesCount / 20) * 100))
+      : 0;
+
+  return (
+    <div className="rm-list-stack" style={{ gap: 20 }}>
+      {/* Observatory Glass Hero Masthead */}
+      <section className="rm-glass-hero" aria-labelledby="rm-desk-masthead">
+        <div className="rm-hero-grid">
+          <div className="rm-list-stack" style={{ gap: 14, minWidth: 0 }}>
+            <div className="rm-section-kicker" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 7 }}>
+              <span
+                className="rm-status-dot"
+                style={{
+                  background: jiraConnected ? 'var(--rm-success)' : 'var(--rm-warning)',
+                  boxShadow: jiraConnected
+                    ? '0 0 8px rgba(87, 197, 160, 0.7)'
+                    : '0 0 8px rgba(231, 172, 104, 0.6)',
+                }}
+              />
+              <span>{workspaceLabel}</span>
+              <span>·</span>
+              <span>
+                Jira{' '}
+                <strong
+                  style={{
+                    color: jiraConnected ? 'var(--rm-success)' : 'var(--rm-warning)',
+                    fontWeight: 600,
+                  }}
+                >
+                  {jiraConnected
+                    ? 'Connected'
+                    : jiraStatus?.status === 'awaiting_authorization'
+                      ? 'Permission missing'
+                      : 'Unavailable'}
+                </strong>
+              </span>
+              {lastRefreshedAt && (
+                <>
+                  <span>·</span>
+                  <span>
+                    Updated {new Date(lastRefreshedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </>
+              )}
+              {pendingWatchAlerts > 0 && (
+                <>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      color: 'var(--rm-persimmon)',
+                      font: 'inherit',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => onNavigate('change-watch')}
+                  >
+                    {pendingWatchAlerts} unread watch alert{pendingWatchAlerts === 1 ? '' : 's'}
+                  </button>
+                </>
+              )}
+            </div>
+
+            <h2
+              id="rm-desk-masthead"
+              className="rm-editorial-heading"
+              style={{
+                fontSize: 'clamp(1.85rem, 2vw + 1.05rem, 2.55rem)',
+                lineHeight: 1.08,
+                maxWidth: '28ch',
+              }}
+            >
+              What changed, what it affects, and whether your release is <em>safe to ship</em>.
             </h2>
-            <div className="rm-muted" style={{ fontSize: 12.5 }}>
-              Verify any Jira issue and trace its connected dependencies, teams, Confluence docs, and operational risks.
+
+            <div className="rm-flex-center" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="rm-btn rm-btn-primary"
+                onClick={() => onNavigate('explorer')}
+              >
+                <Compass size={14} />
+                <span>Open Impact Explorer</span>
+              </button>
+              <button
+                type="button"
+                className="rm-btn"
+                onClick={() => onNavigate('readiness')}
+              >
+                <Rocket size={14} />
+                <span>Release Readiness</span>
+              </button>
+              <button
+                type="button"
+                className="rm-btn rm-btn-ghost"
+                onClick={onExploreSample}
+              >
+                <Play size={13} />
+                <span>Explore PAY-104 sample</span>
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleReviewChangeSubmit}
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'minmax(145px, 185px) 124px minmax(170px, 1fr) auto',
+                gap: 8,
+                alignItems: 'center',
+                paddingTop: 6,
+                borderTop: '1px solid rgba(255, 255, 255, 0.085)',
+              }}
+            >
+              <input
+                className="rm-input rm-mono"
+                placeholder="Key (e.g. PAY-104)"
+                value={issueKeyInput}
+                onChange={(e) => {
+                  setIssueKeyInput(e.target.value.toUpperCase());
+                  setLookupError(null);
+                }}
+                aria-label="Jira issue key input"
+              />
+
+              <select
+                className="rm-select"
+                value={projectFilter}
+                onChange={(e) => {
+                  setProjectFilter(e.target.value);
+                  setSelectedExistingKey('');
+                }}
+                aria-label="Filter selector by project"
+              >
+                {projects.map((p) => (
+                  <option key={p} value={p}>
+                    {p === 'ALL' ? 'All Projects' : p}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="rm-select"
+                value={selectedExistingKey}
+                onChange={(e) => {
+                  setSelectedExistingKey(e.target.value);
+                  setIssueKeyInput(e.target.value);
+                  setLookupError(null);
+                }}
+                aria-label="Select existing Jira issue"
+              >
+                <option value="">
+                  {filteredSelectorIssues.length > 0
+                    ? 'Or pick a workspace issue...'
+                    : 'No workspace issues listed'}
+                </option>
+                {filteredSelectorIssues.map((i) => (
+                  <option key={i.key} value={i.key}>
+                    {i.key} — {i.summary.slice(0, 54)}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="submit"
+                className="rm-btn"
+                disabled={isCheckingIssue || isLoading}
+              >
+                <span>{isCheckingIssue ? 'Verifying...' : 'Inspect'}</span>
+                <ArrowRight size={14} />
+              </button>
+            </form>
+
+            {lookupError && (
+              <div className="rm-alert rm-alert-error">
+                <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>{lookupError}</span>
+              </div>
+            )}
+
+            {verifiedPreview && (
+              <div className="rm-alert rm-alert-success">
+                <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>
+                  Verified <strong className="rm-mono">{verifiedPreview.key}</strong> ({verifiedPreview.status} · {verifiedPreview.priority}): {verifiedPreview.summary}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Right Observatory Ripple Visual — strictly real data */}
+          <div
+            className="rm-hero-visual"
+            style={{ flexDirection: 'column', padding: '14px 16px', gap: 6, cursor: currentAnalysis ? 'pointer' : 'default' }}
+            onClick={() => currentAnalysis && onNavigate('explorer')}
+            role={currentAnalysis ? 'button' : undefined}
+            tabIndex={currentAnalysis ? 0 : undefined}
+            onKeyDown={(e) => {
+              if (currentAnalysis && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                onNavigate('explorer');
+              }
+            }}
+            aria-label={currentAnalysis ? `Open dependency graph for ${currentAnalysis.rootIssue.key}` : undefined}
+          >
+            {currentAnalysis ? (
+              <svg width="100%" height="196" viewBox="0 0 260 200" aria-hidden="true">
+                <circle cx="130" cy="100" r="88" fill="none" stroke="rgba(160,172,166,0.16)" strokeWidth="1" strokeDasharray="3 5" />
+                <circle cx="130" cy="100" r="54" fill="none" stroke="rgba(101,207,203,0.28)" strokeWidth="1.1" strokeDasharray="2 4" />
+                <circle cx="130" cy="100" r="24" fill="rgba(87,197,160,0.12)" stroke="rgba(87,197,160,0.5)" strokeWidth="1.2" />
+                {heroRippleNodes.map((pt) => (
+                  <g key={pt.id}>
+                    <line
+                      x1="130"
+                      y1="100"
+                      x2={pt.x}
+                      y2={pt.y}
+                      stroke={pt.color}
+                      strokeOpacity={pt.tier === 'direct' ? 0.36 : 0.2}
+                      strokeWidth="1"
+                      strokeDasharray={pt.tier === 'outer' ? '2 3' : undefined}
+                    />
+                    <circle cx={pt.x} cy={pt.y} r={pt.tier === 'direct' ? 4.8 : 3.6} fill={pt.color} fillOpacity="0.92" />
+                  </g>
+                ))}
+                <circle cx="130" cy="100" r="8" fill="#57C5A0" />
+                <circle cx="130" cy="100" r="3.2" fill="#F1F0E9" />
+              </svg>
+            ) : (
+              <div style={{ padding: '26px 0' }}>
+                <RippleMark size={86} animated />
+              </div>
+            )}
+            <div className="rm-mono" style={{ fontSize: 10.5, color: 'var(--rm-muted)', textAlign: 'center', letterSpacing: '0.04em' }}>
+              {currentAnalysis
+                ? `${currentAnalysis.rootIssue.key} · ${currentAnalysis.nodes.length - 1} connected · risk ${currentAnalysis.risk.overallScore}/100`
+                : 'OBSERVATORY READY · SELECT AN ISSUE'}
             </div>
           </div>
-          <div className="rm-flex-center" style={{ gap: 8 }}>
-            <button
-              type="button"
-              className="rm-btn rm-btn-sm"
-              onClick={() => onNavigate('readiness')}
-            >
-              <Rocket size={13} />
-              Release Readiness
-            </button>
-            <button
-              type="button"
-              className="rm-btn rm-btn-sm"
-              onClick={onExploreSample}
-            >
-              <Play size={13} />
-              Explore sample scenario
-            </button>
-          </div>
         </div>
-
-        <form
-          onSubmit={handleReviewChangeSubmit}
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(170px, 220px) 150px minmax(220px, 1fr) auto',
-            gap: 8,
-            alignItems: 'center',
-          }}
-        >
-          <input
-            className="rm-input rm-mono"
-            placeholder="Issue key (e.g. PAY-104)"
-            value={issueKeyInput}
-            onChange={(e) => {
-              setIssueKeyInput(e.target.value.toUpperCase());
-              setLookupError(null);
-            }}
-            aria-label="Jira issue key input"
-          />
-
-          <select
-            className="rm-select"
-            value={projectFilter}
-            onChange={(e) => {
-              setProjectFilter(e.target.value);
-              setSelectedExistingKey('');
-            }}
-            aria-label="Filter selector by project"
-          >
-            {projects.map((p) => (
-              <option key={p} value={p}>
-                {p === 'ALL' ? 'All Projects' : p}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="rm-select"
-            value={selectedExistingKey}
-            onChange={(e) => {
-              setSelectedExistingKey(e.target.value);
-              setIssueKeyInput(e.target.value);
-              setLookupError(null);
-            }}
-            aria-label="Select existing Jira issue"
-          >
-            <option value="">
-              {filteredSelectorIssues.length > 0
-                ? 'Or select an existing workspace issue...'
-                : 'No workspace issues listed'}
-            </option>
-            {filteredSelectorIssues.map((i) => (
-              <option key={i.key} value={i.key}>
-                {i.key} — {i.summary.slice(0, 62)}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="submit"
-            className="rm-btn rm-btn-primary"
-            disabled={isCheckingIssue || isLoading}
-          >
-            {isCheckingIssue ? 'Verifying...' : 'Review change'}
-            <ArrowRight size={14} />
-          </button>
-        </form>
-
-        {lookupError && (
-          <div className="rm-alert rm-alert-error" style={{ marginTop: 10 }}>
-            <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>{lookupError}</span>
-          </div>
-        )}
-
-        {verifiedPreview && (
-          <div className="rm-alert rm-alert-success" style={{ marginTop: 10 }}>
-            <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>
-              Verified <strong className="rm-mono">{verifiedPreview.key}</strong> ({verifiedPreview.status} · {verifiedPreview.priority}): {verifiedPreview.summary}
-            </span>
-          </div>
-        )}
       </section>
 
-      {/* Compact Clickable Workspace Summary Strip */}
-      <section className="rm-summary-strip" aria-label="Workspace summary metrics">
+      {/* Hairline-Divided Glass Signal Strip with Contextual Signal Bars (Real Data Only) */}
+      <section className="rm-signal-strip" aria-label="Engineering signals">
         <button
           type="button"
-          className="rm-stat-tile"
-          onClick={() => onNavigate('activity')}
-        >
-          <span className="rm-stat-label">Impact reviews completed</span>
-          <span className="rm-stat-value">
-            {reviewsCompleted === null ? 'Unavailable' : reviewsCompleted}
-          </span>
-          <span className="rm-stat-foot">View review history</span>
-        </button>
-
-        <button
-          type="button"
-          className="rm-stat-tile"
+          className="rm-signal-item"
           onClick={() => onNavigate('explorer')}
         >
-          <span className="rm-stat-label">Dependencies identified</span>
+          <span className="rm-stat-label">
+            <span className="rm-stat-dot" style={{ background: 'var(--rm-turquoise)' }} />
+            Active changes
+          </span>
           <span className="rm-stat-value">
-            {dependenciesIdentified === null ? 'Unavailable' : dependenciesIdentified}
+            {activeChangesCount === null ? '—' : activeChangesCount}
           </span>
           <span className="rm-stat-foot">
-            {currentAnalysis ? `On ${currentAnalysis.rootIssue.key}` : 'Open Impact Explorer'}
+            {liveDataUnavailable ? 'Jira unavailable' : `${history.length} reviewed`}
+          </span>
+          <span className="rm-stat-bar">
+            <span className="rm-stat-bar-fill" style={{ width: `${reviewedBarPct}%`, background: 'var(--rm-turquoise)' }} />
           </span>
         </button>
 
         <button
           type="button"
-          className="rm-stat-tile"
-          onClick={() => onNavigate('risk')}
-        >
-          <span className="rm-stat-label">Teams potentially affected</span>
-          <span className="rm-stat-value">
-            {teamsPotentiallyAffected === null ? 'Unavailable' : teamsPotentiallyAffected}
-          </span>
-          <span className="rm-stat-foot">Jira & Teamwork Graph</span>
-        </button>
-
-        <button
-          type="button"
-          className="rm-stat-tile"
+          className="rm-signal-item"
           onClick={() => onNavigate('risk', { riskFilter: 'attention' })}
         >
-          <span className="rm-stat-label">Changes requiring attention</span>
+          <span className="rm-stat-label">
+            <span
+              className="rm-stat-dot"
+              style={{ background: riskyChangesCount && riskyChangesCount > 0 ? 'var(--rm-danger)' : 'var(--rm-success)' }}
+            />
+            Risky changes
+          </span>
+          <span
+            className="rm-stat-value"
+            style={{
+              color: riskyChangesCount && riskyChangesCount > 0 ? 'var(--rm-danger)' : undefined,
+            }}
+          >
+            {riskyChangesCount === null ? '—' : riskyChangesCount}
+          </span>
+          <span className="rm-stat-foot">High or Critical score</span>
+          <span className="rm-stat-bar">
+            <span
+              className="rm-stat-bar-fill"
+              style={{
+                width: `${riskyBarPct}%`,
+                background: riskyChangesCount && riskyChangesCount > 0 ? 'var(--rm-danger)' : 'var(--rm-success)',
+              }}
+            />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="rm-signal-item"
+          onClick={() => onNavigate('readiness')}
+        >
+          <span className="rm-stat-label">
+            <span className="rm-stat-dot" style={{ background: 'var(--rm-warning)' }} />
+            Affected releases
+          </span>
+          <span className="rm-stat-value">
+            {affectedReleasesCount === null ? '—' : affectedReleasesCount}
+          </span>
+          <span className="rm-stat-foot">
+            {affectedReleasesSet[0] ? affectedReleasesSet[0] : 'No version scoped'}
+          </span>
+          <span className="rm-stat-bar">
+            <span className="rm-stat-bar-fill" style={{ width: `${releaseBarPct}%`, background: 'var(--rm-warning)' }} />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="rm-signal-item"
+          onClick={() => onNavigate(releaseReport ? 'readiness' : 'risk')}
+        >
+          <span className="rm-stat-label">
+            <span
+              className="rm-stat-dot"
+              style={{
+                background:
+                  unresolvedBlockersCount && unresolvedBlockersCount > 0
+                    ? 'var(--rm-high)'
+                    : 'var(--rm-success)',
+              }}
+            />
+            Unresolved blockers
+          </span>
           <span
             className="rm-stat-value"
             style={{
               color:
-                changesNeedingAttention && changesNeedingAttention > 0
-                  ? 'var(--rm-danger)'
-                  : 'var(--rm-text)',
+                unresolvedBlockersCount && unresolvedBlockersCount > 0
+                  ? 'var(--rm-high)'
+                  : undefined,
             }}
           >
-            {changesNeedingAttention === null ? 'Unavailable' : changesNeedingAttention}
+            {unresolvedBlockersCount === null ? '—' : unresolvedBlockersCount}
           </span>
-          <span className="rm-stat-foot">High or Critical severity</span>
+          <span className="rm-stat-foot">
+            {releaseReport
+              ? `In ${releaseReport.projectKey} readiness`
+              : currentAnalysis
+                ? `Blocking links on ${currentAnalysis.rootIssue.key}`
+                : 'No active review'}
+          </span>
+          <span className="rm-stat-bar">
+            <span
+              className="rm-stat-bar-fill"
+              style={{
+                width: `${blockersBarPct}%`,
+                background:
+                  unresolvedBlockersCount && unresolvedBlockersCount > 0
+                    ? 'var(--rm-high)'
+                    : 'var(--rm-success)',
+              }}
+            />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="rm-signal-item"
+          onClick={() => onNavigate('explorer')}
+        >
+          <span className="rm-stat-label">
+            <span className="rm-stat-dot" style={{ background: 'var(--rm-primary)' }} />
+            Mapped dependencies
+          </span>
+          <span className="rm-stat-value">
+            {updatedDependenciesCount === null ? '—' : updatedDependenciesCount}
+          </span>
+          <span className="rm-stat-foot">
+            {currentAnalysis ? `Connected to ${currentAnalysis.rootIssue.key}` : 'Total reviewed'}
+          </span>
+          <span className="rm-stat-bar">
+            <span className="rm-stat-bar-fill" style={{ width: `${depsBarPct}%`, background: 'var(--rm-primary)' }} />
+          </span>
         </button>
       </section>
 
-      {/* First-Time Live Onboarding State when 0 stored reviews exist */}
+      {/* First-Time Live Onboarding */}
       {mode === 'live' && history.length === 0 ? (
-        <section className="rm-card" style={{ padding: 20 }}>
-          <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700 }}>
-            Your workspace is connected. Start your first impact review.
-          </h2>
-          <p className="rm-muted" style={{ margin: '0 0 16px', fontSize: 13 }}>
-            No live impact reviews have been saved in this workspace yet. RippleMap never fabricates live statistics.
+        <section className="rm-card" style={{ padding: 24 }}>
+          <h3 className="rm-editorial-heading" style={{ marginBottom: 8 }}>
+            Workspace connected. Run your first <em>evidence-backed</em> review.
+          </h3>
+          <p className="rm-editorial-lead" style={{ marginBottom: 20 }}>
+            No live impact reviews have been saved yet. RippleMap never fabricates live metrics — enter a Jira issue key above or explore the isolated PAY-104 sample organization.
           </p>
           <div className="rm-grid-3">
             <div className="rm-card-compact">
-              <div className="rm-flex-center" style={{ marginBottom: 6, fontWeight: 650 }}>
-                <Search size={15} color="var(--rm-primary)" />
-                <span>1. Review a Jira issue</span>
+              <div className="rm-flex-center" style={{ marginBottom: 6, fontWeight: 600 }}>
+                <Search size={14} color="var(--rm-primary)" />
+                <span>Inspect a Jira change</span>
               </div>
-              <div className="rm-muted" style={{ fontSize: 12.5, marginBottom: 10 }}>
-                Enter any issue key in &ldquo;Start with a change&rdquo; above to map its links, components, docs, and team exposure.
+              <div className="rm-muted" style={{ fontSize: 12.5 }}>
+                Trace links, components, Confluence docs, and team exposure for any accessible Jira issue.
               </div>
             </div>
 
             <div className="rm-card-compact">
-              <div className="rm-flex-center" style={{ marginBottom: 6, fontWeight: 650 }}>
-                <Compass size={15} color="var(--rm-primary)" />
-                <span>2. Explore a sample organization</span>
+              <div className="rm-flex-center" style={{ marginBottom: 6, fontWeight: 600 }}>
+                <Compass size={14} color="var(--rm-primary)" />
+                <span>Explore sample organization</span>
               </div>
               <div className="rm-muted" style={{ fontSize: 12.5, marginBottom: 10 }}>
-                Launch the guided PAY-104 walkthrough across PAYMENTS, AUTH, CHECKOUT, and PLATFORM.
+                Walk through PAY-104 across PAYMENTS, AUTH, CHECKOUT, and PLATFORM without touching live Jira.
               </div>
               <button type="button" className="rm-btn rm-btn-sm" onClick={onExploreSample}>
-                Enter Demo Mode
+                Open Demo Mode
               </button>
             </div>
 
             <div className="rm-card-compact">
-              <div className="rm-flex-center" style={{ marginBottom: 6, fontWeight: 650 }}>
-                <BookOpen size={15} color="var(--rm-primary)" />
-                <span>3. How RippleMap maps dependencies</span>
+              <div className="rm-flex-center" style={{ marginBottom: 6, fontWeight: 600 }}>
+                <BookOpen size={14} color="var(--rm-primary)" />
+                <span>How evidence is classified</span>
               </div>
               <div className="rm-muted" style={{ fontSize: 12.5, marginBottom: 10 }}>
-                Combines verified Jira links, Confluence CQL search, Teamwork Graph curated queries, and deterministic risk scoring.
+                Solid observed edges come from Jira, Confluence, or Teamwork Graph; dashed edges are inferred heuristics.
               </div>
               <button
                 type="button"
                 className="rm-btn rm-btn-sm"
                 onClick={() => setShowHowItWorks((v) => !v)}
               >
-                {showHowItWorks ? 'Hide details' : 'View methodology'}
+                {showHowItWorks ? 'Hide note' : 'Read methodology'}
               </button>
             </div>
           </div>
 
           {showHowItWorks && (
-            <div className="rm-alert rm-alert-info" style={{ marginTop: 12 }}>
+            <div className="rm-alert rm-alert-info" style={{ marginTop: 14 }}>
               <div>
-                <strong>Evidence-first mapping:</strong> Explicit Jira issue links and Teamwork Graph edges are shown as solid verified lines. Shared component or release overlaps without explicit links are clearly separated as dashed unverified inferences.
+                <strong>Deterministic risk vs. evidence confidence:</strong> RippleMap scores operational risk using 6 configurable factors and separately reports Evidence Confidence based on verified source coverage.
               </div>
             </div>
           )}
         </section>
       ) : (
-        <>
-          {/* SECTION A & SECTION C */}
-          <div className="rm-grid-2">
-            {/* SECTION A — Reviews needing attention */}
+        /* Asymmetric Editorial Change Desk */
+        <div className="rm-desk-grid">
+          {/* LEFT COLUMN — Important Changes Ledger */}
+          <section className="rm-card">
+            <div className="rm-card-header" style={{ flexWrap: 'wrap' }}>
+              <div>
+                <div className="rm-section-kicker">Priority Ledger</div>
+                <h3 className="rm-editorial-heading" style={{ marginTop: 2 }}>
+                  Important changes
+                </h3>
+              </div>
+              <div className="rm-flex-center" style={{ flexWrap: 'wrap' }}>
+                <input
+                  className="rm-input"
+                  style={{ width: 175 }}
+                  placeholder="Filter changes..."
+                  value={tableSearch}
+                  onChange={(e) => setTableSearch(e.target.value)}
+                  aria-label="Filter important changes"
+                />
+                <select
+                  className="rm-select"
+                  style={{ width: 148 }}
+                  value={tableRiskFilter}
+                  onChange={(e) => setTableRiskFilter(e.target.value as 'ALL' | 'HIGH_CRIT')}
+                  aria-label="Filter changes by risk classification"
+                >
+                  <option value="ALL">All severities</option>
+                  <option value="HIGH_CRIT">High & Critical</option>
+                </select>
+              </div>
+            </div>
+
+            {sortedChanges.length === 0 ? (
+              <div className="rm-muted" style={{ padding: '14px 0' }}>
+                No impact reviews match the active filter.
+              </div>
+            ) : (
+              <div className="rm-table-wrap">
+                <table className="rm-table">
+                  <thead>
+                    <tr>
+                      <th>Issue</th>
+                      <th>Summary</th>
+                      <th>
+                        <button type="button" onClick={() => toggleSort('score')}>
+                          Risk <ArrowDownUp size={11} />
+                        </button>
+                      </th>
+                      <th>
+                        <button type="button" onClick={() => toggleSort('deps')}>
+                          Affected <ArrowDownUp size={11} />
+                        </button>
+                      </th>
+                      <th>Decision</th>
+                      <th style={{ textAlign: 'right' }}>
+                        <button type="button" onClick={() => toggleSort('date')}>
+                          Updated <ArrowDownUp size={11} />
+                        </button>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedChanges.map((item) => {
+                      const decision = decisionLabelForIssue(item.issueKey);
+                      return (
+                        <tr
+                          key={item.analysisId}
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => onStartReview(item.issueKey)}
+                        >
+                          <td>
+                            <div className="rm-mono" style={{ fontWeight: 600, fontSize: 13 }}>
+                              {item.issueKey}
+                            </div>
+                            <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>
+                              {item.projectKey}
+                            </div>
+                          </td>
+                          <td style={{ maxWidth: 320 }}>
+                            <div style={{ fontWeight: 500, fontSize: 14, lineHeight: 1.4 }}>{item.issueSummary}</div>
+                          </td>
+                          <td>
+                            <RiskBadge level={item.riskLevel} score={item.overallScore} />
+                          </td>
+                          <td className="rm-mono" style={{ whiteSpace: 'nowrap', fontSize: 12.5 }}>
+                            {item.connectedEntities} node{item.connectedEntities === 1 ? '' : 's'}
+                            <div className="rm-muted" style={{ fontSize: 11.5, fontFamily: 'var(--rm-font-sans)' }}>
+                              {item.affectedTeams} team{item.affectedTeams === 1 ? '' : 's'}
+                            </div>
+                          </td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <span
+                              style={{
+                                fontSize: 12,
+                                fontWeight: 500,
+                                color:
+                                  decision === 'Approved' || decision === 'Verified'
+                                    ? 'var(--rm-success)'
+                                    : decision === 'Changes requested' || decision === 'Reassessment due'
+                                      ? 'var(--rm-high)'
+                                      : 'var(--rm-muted)',
+                              }}
+                            >
+                              {decision}
+                            </span>
+                          </td>
+                          <td
+                            className="rm-muted rm-mono"
+                            style={{ fontSize: 11.5, textAlign: 'right', whiteSpace: 'nowrap' }}
+                          >
+                            {new Date(item.analyzedAt).toLocaleDateString()}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* RIGHT COLUMN — Release Attention & Dependency Hotspots */}
+          <div className="rm-list-stack" style={{ gap: 16 }}>
             <section className="rm-card">
-              <div className="rm-card-header">
-                <h2 className="rm-card-title">
-                  <ShieldAlert size={15} color="var(--rm-danger)" /> Reviews needing attention
-                </h2>
+              <div className="rm-card-header" style={{ marginBottom: 10 }}>
+                <div>
+                  <div className="rm-section-kicker">Release Attention</div>
+                  <h3 className="rm-editorial-heading" style={{ marginTop: 2 }}>
+                    {releaseReport ? releaseReport.releaseName : 'Release evaluation'}
+                  </h3>
+                </div>
                 <button
                   type="button"
                   className="rm-btn rm-btn-sm"
-                  onClick={() => onNavigate('risk')}
+                  onClick={() => onNavigate('readiness')}
                 >
-                  Open Risk & Dependencies
+                  <span>Inspect</span>
                 </button>
               </div>
-              {attentionReviews.length === 0 ? (
-                <div className="rm-muted" style={{ fontSize: 12.5 }}>
-                  No High or Critical impact reviews in current history.
-                </div>
-              ) : (
-                <div className="rm-list-stack" style={{ gap: 8 }}>
-                  {attentionReviews.slice(0, 4).map((item) => (
-                    <div key={item.analysisId} className="rm-card-compact">
-                      <div className="rm-flex-between" style={{ marginBottom: 4 }}>
-                        <div className="rm-flex-center">
-                          <span className="rm-mono" style={{ fontWeight: 700, fontSize: 12.5 }}>
-                            {item.issueKey}
-                          </span>
-                          <span className="rm-badge rm-badge-neutral">{item.projectKey}</span>
-                        </div>
-                        <RiskBadge level={item.riskLevel} score={item.overallScore} />
+
+              {releaseReport ? (
+                <div className="rm-list-stack" style={{ gap: 10 }}>
+                  <div className="rm-flex-center" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    <span
+                      className={`rm-badge ${
+                        releaseReport.classification === 'READY'
+                          ? 'rm-badge-low'
+                          : releaseReport.classification === 'AT_RISK'
+                            ? 'rm-badge-medium'
+                            : releaseReport.classification === 'NOT_READY'
+                              ? 'rm-badge-critical'
+                              : 'rm-badge-neutral'
+                      }`}
+                    >
+                      {releaseReport.classification.replace('_', ' ')}
+                    </span>
+                    <span className="rm-muted rm-mono" style={{ fontSize: 11.5 }}>
+                      {releaseReport.projectKey} · {releaseReport.evidenceCoverage.coveragePercent}% evidence
+                    </span>
+                    {releaseReport.isDemoData && (
+                      <span className="rm-muted rm-mono" style={{ fontSize: 10.5 }}>
+                        (DEMO)
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ fontSize: 12.5, color: 'var(--rm-text-secondary)' }}>
+                    {releaseReport.readinessSummary}
+                  </div>
+
+                  {releaseReport.blockingConditions.length > 0 && (
+                    <div style={{ borderTop: '1px solid var(--rm-border)', paddingTop: 9 }}>
+                      <div className="rm-section-kicker" style={{ marginBottom: 6 }}>
+                        Why it needs attention
                       </div>
-                      <div style={{ fontSize: 12.5, fontWeight: 500, marginBottom: 6 }}>
-                        {item.issueSummary}
-                      </div>
-                      <div className="rm-flex-between">
-                        <span className="rm-muted" style={{ fontSize: 11.5 }}>
-                          {item.connectedEntities} affected entities · Reviewed{' '}
-                          {new Date(item.analyzedAt).toLocaleDateString()}
-                        </span>
-                        <button
-                          type="button"
-                          className="rm-btn rm-btn-sm"
-                          onClick={() => onStartReview(item.issueKey)}
-                        >
-                          Open review
-                        </button>
+                      <div className="rm-list-stack" style={{ gap: 6 }}>
+                        {releaseReport.blockingConditions.slice(0, 3).map((b) => (
+                          <div key={b.id} style={{ fontSize: 12 }}>
+                            <strong style={{ color: 'var(--rm-danger)' }}>{b.title}</strong>
+                            <div className="rm-muted" style={{ fontSize: 11.5 }}>
+                              {b.sourceKeys.length > 0 ? `${b.sourceKeys.join(', ')} · ` : ''}
+                              {b.ruleId}
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                  ))}
+                  )}
+                </div>
+              ) : (
+                <div className="rm-muted" style={{ fontSize: 12.5 }}>
+                  Run a release readiness review to surface blocking dependencies, missing Passports, and ship conditions.
                 </div>
               )}
             </section>
 
-            {/* SECTION C — Dependency hotspots */}
             <section className="rm-card">
-              <div className="rm-card-header">
-                <h2 className="rm-card-title">
-                  <GitBranch size={15} color="var(--rm-primary)" /> Dependency hotspots
-                  {currentAnalysis ? ` (${currentAnalysis.rootIssue.key})` : ''}
-                </h2>
+              <div className="rm-card-header" style={{ marginBottom: 10 }}>
+                <div>
+                  <div className="rm-section-kicker">Topology Exposure</div>
+                  <h3 className="rm-editorial-heading" style={{ marginTop: 2 }}>
+                    Hotspots{currentAnalysis ? (
+                      <>
+                        {' '}
+                        <span className="rm-mono rm-muted" style={{ fontSize: 13 }}>
+                          {currentAnalysis.rootIssue.key}
+                        </span>
+                      </>
+                    ) : ''}
+                  </h3>
+                </div>
                 <button
                   type="button"
                   className="rm-btn rm-btn-sm"
                   onClick={() => onNavigate('explorer')}
                 >
-                  Open Graph
+                  <span>Open graph</span>
                 </button>
               </div>
+
               {hotspots.length === 0 ? (
                 <div className="rm-muted" style={{ fontSize: 12.5 }}>
-                  Select or review an issue to surface its highest-risk connected dependencies.
+                  Select a Jira change to inspect its highest-risk downstream dependencies.
                 </div>
               ) : (
-                <div className="rm-list-stack" style={{ gap: 8 }}>
+                <div>
                   {hotspots.map((node) => (
                     <div
                       key={node.id}
-                      className="rm-issue-row"
+                      className="rm-ledger-row"
+                      style={{ cursor: 'pointer' }}
                       onClick={() => onNavigate('explorer')}
                     >
-                      <div className="rm-flex-between" style={{ marginBottom: 3 }}>
-                        <div className="rm-flex-center">
-                          <strong style={{ fontSize: 12.5 }}>{node.key}</strong>
-                          <span className="rm-badge rm-badge-neutral">
-                            {node.entityType.replace('_', ' ')}
-                          </span>
-                        </div>
+                      <div className="rm-flex-between" style={{ marginBottom: 2 }}>
+                        <strong className="rm-mono" style={{ fontSize: 12.5 }}>
+                          {node.key}
+                        </strong>
                         <RiskBadge level={node.riskLevel} score={node.riskScore} />
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--rm-text-secondary)' }}>
@@ -557,149 +993,58 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
               )}
             </section>
           </div>
+        </div>
+      )}
 
-          {/* SECTION B — Recent impact reviews table */}
-          <section className="rm-card">
-            <div className="rm-card-header" style={{ flexWrap: 'wrap' }}>
-              <h2 className="rm-card-title">
-                <Layers size={15} /> Recent impact reviews
-              </h2>
-              <div className="rm-flex-center" style={{ flexWrap: 'wrap' }}>
-                <input
-                  className="rm-input"
-                  style={{ width: 200 }}
-                  placeholder="Filter reviews..."
-                  value={tableSearch}
-                  onChange={(e) => setTableSearch(e.target.value)}
-                  aria-label="Filter recent impact reviews"
-                />
-                <select
-                  className="rm-select"
-                  style={{ width: 155 }}
-                  value={tableRiskFilter}
-                  onChange={(e) => setTableRiskFilter(e.target.value as 'ALL' | 'HIGH_CRIT')}
-                  aria-label="Filter reviews by risk level"
-                >
-                  <option value="ALL">All severities</option>
-                  <option value="HIGH_CRIT">High & Critical only</option>
-                </select>
-              </div>
-            </div>
-
-            {sortedHistory.length === 0 ? (
-              <div className="rm-muted" style={{ padding: '12px 0' }}>
-                No impact reviews match the current filter.
-              </div>
-            ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table className="rm-table">
-                  <thead>
-                    <tr>
-                      <th>Issue</th>
-                      <th>Change</th>
-                      <th>
-                        <button type="button" onClick={() => toggleSort('score')}>
-                          Risk <ArrowDownUp size={11} />
-                        </button>
-                      </th>
-                      <th>
-                        <button type="button" onClick={() => toggleSort('deps')}>
-                          Dependencies <ArrowDownUp size={11} />
-                        </button>
-                      </th>
-                      <th>Affected teams</th>
-                      <th>
-                        <button type="button" onClick={() => toggleSort('date')}>
-                          Reviewed at <ArrowDownUp size={11} />
-                        </button>
-                      </th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedHistory.map((item) => (
-                      <tr key={item.analysisId}>
-                        <td>
-                          <span className="rm-mono" style={{ fontWeight: 700 }}>
-                            {item.issueKey}
-                          </span>
-                          <div className="rm-muted" style={{ fontSize: 11 }}>
-                            {item.projectKey}
-                          </div>
-                        </td>
-                        <td style={{ maxWidth: 360 }}>{item.issueSummary}</td>
-                        <td>
-                          <RiskBadge level={item.riskLevel} score={item.overallScore} />
-                        </td>
-                        <td>{item.connectedEntities}</td>
-                        <td>{item.affectedTeams}</td>
-                        <td className="rm-muted" style={{ whiteSpace: 'nowrap' }}>
-                          {new Date(item.analyzedAt).toLocaleString()}
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <button
-                            type="button"
-                            className="rm-btn rm-btn-sm"
-                            onClick={() => onStartReview(item.issueKey)}
-                          >
-                            View details
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          {/* SECTION D — Recent organizational activity */}
-          <section className="rm-card">
-            <div className="rm-card-header">
-              <h2 className="rm-card-title">Recent organizational activity</h2>
-              <button
-                type="button"
-                className="rm-btn rm-btn-sm"
-                onClick={() => onNavigate('activity')}
+      {/* Chronological Recent Activity Ledger */}
+      <section className="rm-card">
+        <div className="rm-card-header">
+          <div>
+            <div className="rm-section-kicker">Audit Log</div>
+            <h3 className="rm-editorial-heading" style={{ marginTop: 2 }}>
+              Recent activity
+            </h3>
+          </div>
+          <button
+            type="button"
+            className="rm-btn rm-btn-sm"
+            onClick={() => onNavigate('activity')}
+          >
+            <span>View timeline</span>
+          </button>
+        </div>
+        {activity.length === 0 ? (
+          <div className="rm-muted" style={{ fontSize: 12.5 }}>
+            No recorded activity yet.
+          </div>
+        ) : (
+          <div>
+            {activity.slice(0, 6).map((ev) => (
+              <div
+                key={ev.id}
+                className="rm-ledger-row rm-flex-between"
+                style={{ flexWrap: 'wrap', alignItems: 'baseline' }}
               >
-                View full timeline
-              </button>
-            </div>
-            {activity.length === 0 ? (
-              <div className="rm-muted" style={{ fontSize: 12.5 }}>
-                No recorded activity yet.
-              </div>
-            ) : (
-              <div className="rm-list-stack" style={{ gap: 8 }}>
-                {activity.slice(0, 5).map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="rm-flex-between"
-                    style={{
-                      paddingBottom: 8,
-                      borderBottom: '1px solid var(--rm-border)',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <div>
-                      <div className="rm-flex-center">
-                        <strong style={{ fontSize: 12.5 }}>{ev.title}</strong>
-                        <span className="rm-badge rm-badge-neutral">
-                          {ev.type === 'task_created' ? 'Jira Task Created' : ev.type.replace('_', ' ')}
-                        </span>
-                      </div>
-                      <div className="rm-muted" style={{ fontSize: 12 }}>{ev.detail}</div>
-                    </div>
+                <div style={{ minWidth: 240, flex: 1 }}>
+                  <div className="rm-flex-center" style={{ flexWrap: 'wrap', gap: 8 }}>
+                    <strong style={{ fontSize: 14, fontWeight: 600 }}>{ev.title}</strong>
                     <span className="rm-muted rm-mono" style={{ fontSize: 11.5 }}>
-                      {new Date(ev.timestamp).toLocaleString()}
+                      {ev.type === 'task_created' ? 'JIRA WRITE' : ev.type.replace('_', ' ').toUpperCase()}
+                      {ev.mode === 'demo' ? ' · DEMO' : ''}
                     </span>
                   </div>
-                ))}
+                  <div className="rm-muted" style={{ fontSize: 13.5, lineHeight: 1.5, marginTop: 3 }}>
+                    {ev.detail}
+                  </div>
+                </div>
+                <span className="rm-muted rm-mono" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                  {new Date(ev.timestamp).toLocaleString()}
+                </span>
               </div>
-            )}
-          </section>
-        </>
-      )}
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 };

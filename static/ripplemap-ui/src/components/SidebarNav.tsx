@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
+  ChevronLeft,
+  ChevronRight,
   FileCheck2,
   FlaskConical,
   LayoutDashboard,
@@ -13,6 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import type { DashboardPage } from '../types';
+import { RippleMark } from './RippleMark';
 
 interface SidebarNavProps {
   activePage: DashboardPage;
@@ -26,15 +29,22 @@ interface SidebarNavProps {
 }
 
 const PRIMARY_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNode }> = [
-  { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={16} /> },
-  { id: 'explorer', label: 'Impact Explorer', icon: <Network size={16} /> },
-  { id: 'readiness', label: 'Release Readiness', icon: <Rocket size={16} /> },
-  { id: 'passports', label: 'Change Review Passports', icon: <FileCheck2 size={16} /> },
-  { id: 'simulator', label: 'What-if Simulator', icon: <FlaskConical size={16} /> },
-  { id: 'change-watch', label: 'Change Watch', icon: <Radar size={16} /> },
-  { id: 'risk', label: 'Risk & Dependencies', icon: <ShieldAlert size={16} /> },
-  { id: 'activity', label: 'Activity', icon: <Activity size={16} /> },
-  { id: 'integrations', label: 'Integrations', icon: <Plug size={16} /> },
+  { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={15} strokeWidth={1.75} /> },
+  { id: 'explorer', label: 'Impact Explorer', icon: <Network size={15} strokeWidth={1.75} /> },
+  { id: 'readiness', label: 'Release Readiness', icon: <Rocket size={15} strokeWidth={1.75} /> },
+  { id: 'change-watch', label: 'Change Watch', icon: <Radar size={15} strokeWidth={1.75} /> },
+  { id: 'passports', label: 'Change Passports', icon: <FileCheck2 size={15} strokeWidth={1.75} /> },
+];
+
+const ANALYSIS_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNode }> = [
+  { id: 'simulator', label: 'What-if Simulator', icon: <FlaskConical size={15} strokeWidth={1.75} /> },
+  { id: 'risk', label: 'Risk & Dependencies', icon: <ShieldAlert size={15} strokeWidth={1.75} /> },
+  { id: 'activity', label: 'Activity', icon: <Activity size={15} strokeWidth={1.75} /> },
+];
+
+const SYSTEM_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNode }> = [
+  { id: 'integrations', label: 'Integrations', icon: <Plug size={15} strokeWidth={1.75} /> },
+  { id: 'settings', label: 'Settings', icon: <Settings size={15} strokeWidth={1.75} /> },
 ];
 
 export const SidebarNav: React.FC<SidebarNavProps> = ({
@@ -47,106 +57,128 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   passportAttentionCount = 0,
   onToggleMode,
 }) => {
+  const [collapsed, setCollapsed] = useState(false);
+
+  const renderNavItem = (item: { id: DashboardPage; label: string; icon: React.ReactNode }) => {
+    const count =
+      item.id === 'change-watch'
+        ? changeWatchUnreadCount
+        : item.id === 'passports'
+          ? passportAttentionCount
+          : 0;
+    const countTitle =
+      item.id === 'change-watch'
+        ? `${count} unread Change Watch alert(s)`
+        : `${count} passport(s) awaiting review or reassessment`;
+
+    return (
+      <button
+        key={item.id}
+        type="button"
+        className={`rm-nav-item ${activePage === item.id ? 'active' : ''}`}
+        onClick={() => onSelectPage(item.id)}
+        aria-current={activePage === item.id ? 'page' : undefined}
+        title={collapsed ? item.label : undefined}
+      >
+        <span style={{ display: 'inline-flex', flexShrink: 0, opacity: activePage === item.id ? 1 : 0.78 }}>
+          {item.icon}
+        </span>
+        {!collapsed && (
+          <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.label}</span>
+        )}
+        {!collapsed && count > 0 && (
+          <span className="rm-nav-count" title={countTitle}>
+            {count}
+          </span>
+        )}
+      </button>
+    );
+  };
+
   return (
-    <aside className="rm-sidebar" aria-label="Primary navigation">
+    <aside
+      className={`rm-sidebar ${collapsed ? 'collapsed' : ''}`}
+      aria-label="Primary navigation"
+    >
       <div className="rm-brand">
-        <div className="rm-brand-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="12" r="3" fill="currentColor" />
-            <circle cx="12" cy="12" r="7.5" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 2.5" />
-            <circle cx="19" cy="6" r="2" fill="#FFFFFF" />
-            <circle cx="5" cy="18" r="2" fill="#FFFFFF" />
-            <path d="M14.2 9.8L17.5 7.2M9.8 14.2L6.5 16.8" stroke="#85B8FF" strokeWidth="1.5" />
-          </svg>
-        </div>
-        <div>
-          <div className="rm-brand-name">RippleMap</div>
-          <div className="rm-brand-tag">Engineering intelligence</div>
-        </div>
-      </div>
-
-      <nav className="rm-nav-list">
-        {PRIMARY_NAV.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`rm-nav-item ${activePage === item.id ? 'active' : ''}`}
-            onClick={() => onSelectPage(item.id)}
-            aria-current={activePage === item.id ? 'page' : undefined}
-          >
-            {item.icon}
-            <span style={{ flex: 1 }}>{item.label}</span>
-            {item.id === 'change-watch' && changeWatchUnreadCount > 0 && (
-              <span
-                className="rm-badge rm-badge-critical"
-                style={{ padding: '0 6px', fontSize: 10.5, lineHeight: '16px' }}
-                title={`${changeWatchUnreadCount} unread Change Watch alert(s)`}
-              >
-                {changeWatchUnreadCount}
-              </span>
-            )}
-            {item.id === 'passports' && passportAttentionCount > 0 && (
-              <span
-                className="rm-badge rm-badge-high"
-                style={{ padding: '0 6px', fontSize: 10.5, lineHeight: '16px' }}
-                title={`${passportAttentionCount} passport(s) awaiting review or reassessment`}
-              >
-                {passportAttentionCount}
-              </span>
-            )}
-          </button>
-        ))}
-      </nav>
-
-      <div className="rm-sidebar-footer">
-        <div className="rm-workspace-chip">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-            <strong style={{ color: '#FFFFFF', fontSize: 11.5 }}>{workspaceLabel}</strong>
-            <span
-              className="rm-badge"
-              style={{
-                padding: '1px 5px',
-                fontSize: 10,
-                background: mode === 'live' ? 'rgba(31,132,90,0.28)' : 'rgba(24,104,219,0.28)',
-                color: '#FFFFFF',
-                borderColor: 'rgba(255,255,255,0.2)',
-              }}
-            >
-              {mode === 'live' ? 'LIVE' : 'DEMO'}
-            </span>
+        <div className="rm-brand-left">
+          <div className="rm-brand-mark">
+            <RippleMark size={22} />
           </div>
-          {userLabel && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#9FADBC' }}>
-              <User size={11} />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {userLabel}
-              </span>
+          {!collapsed && (
+            <div style={{ minWidth: 0 }}>
+              <div className="rm-brand-name">RippleMap</div>
+              <div className="rm-brand-tag">Observatory</div>
             </div>
           )}
         </div>
-
         <button
           type="button"
-          className={`rm-nav-item ${activePage === 'settings' ? 'active' : ''}`}
-          onClick={() => onSelectPage('settings')}
-          aria-current={activePage === 'settings' ? 'page' : undefined}
+          className="rm-sidebar-collapse-btn"
+          onClick={() => setCollapsed((v) => !v)}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
-          <Settings size={16} />
-          <span>Settings</span>
+          {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
         </button>
+      </div>
+
+      <nav className="rm-nav-list">
+        {PRIMARY_NAV.map(renderNavItem)}
+
+        {!collapsed && <div className="rm-nav-group-label">Analysis</div>}
+        {ANALYSIS_NAV.map(renderNavItem)}
+
+        {!collapsed && <div className="rm-nav-group-label">Workspace</div>}
+        {SYSTEM_NAV.map(renderNavItem)}
+      </nav>
+
+      <div className="rm-sidebar-footer">
+        {!collapsed && (
+          <div className="rm-workspace-chip">
+            <div className="rm-flex-between" style={{ marginBottom: userLabel ? 3 : 0 }}>
+              <strong
+                style={{
+                  color: 'var(--rm-text)',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {workspaceLabel}
+              </strong>
+              <span
+                className="rm-mono"
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 500,
+                  color: mode === 'live' ? 'var(--rm-success)' : 'var(--rm-turquoise)',
+                }}
+              >
+                {mode === 'live' ? 'LIVE' : 'DEMO'}
+              </span>
+            </div>
+            {userLabel && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: 'var(--rm-muted)' }}>
+                <User size={12} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {userLabel}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         <button
           type="button"
           className="rm-btn rm-btn-sm"
-          style={{
-            background: 'rgba(255,255,255,0.08)',
-            borderColor: 'rgba(255,255,255,0.16)',
-            color: '#F4F5F7',
-            width: '100%',
-          }}
+          style={{ width: '100%' }}
           onClick={onToggleMode}
+          title={collapsed ? (mode === 'demo' ? 'Switch to Live Mode' : 'Open Demo Workspace') : undefined}
         >
-          {mode === 'demo' ? 'Switch to Live Mode' : 'Open Demo Workspace'}
+          {collapsed ? (mode === 'demo' ? 'Live' : 'Demo') : (mode === 'demo' ? 'Switch to Live Mode' : 'Open Demo Workspace')}
         </button>
       </div>
     </aside>

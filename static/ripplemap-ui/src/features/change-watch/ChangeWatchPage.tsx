@@ -335,13 +335,14 @@ export const ChangeWatchPage: React.FC<ChangeWatchPageProps> = ({
         key={notif.notificationId}
         className="rm-card-compact"
         style={{
-          borderLeft: `3px solid ${
+          borderColor:
             (delta ?? 0) > 0
-              ? 'var(--rm-danger)'
+              ? 'var(--rm-danger-border)'
               : notif.status === 'unread'
-                ? 'var(--rm-primary)'
-                : 'var(--rm-border-strong)'
-          }`,
+                ? 'var(--rm-primary-border)'
+                : 'var(--rm-border)',
+          background:
+            notif.status === 'unread' ? 'var(--rm-surface-subtle)' : 'var(--rm-surface)',
         }}
       >
         <div className="rm-flex-between" style={{ alignItems: 'flex-start', marginBottom: 6 }}>
@@ -458,16 +459,16 @@ export const ChangeWatchPage: React.FC<ChangeWatchPageProps> = ({
       <div className="rm-card">
         <div className="rm-flex-between" style={{ flexWrap: 'wrap', gap: 12 }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 6, flexWrap: 'wrap' }}>
               <Radar size={18} color="var(--rm-primary)" />
-              <h2 style={{ margin: 0, fontSize: 16 }}>Change Watch — Proactive Engineering Change Monitoring</h2>
-              <span className={`rm-badge ${mode === 'live' ? 'rm-badge-low' : 'rm-badge-primary'}`}>
+              <h2 className="rm-editorial-heading">Change Watch — Proactive Monitoring</h2>
+              <span className={`rm-badge rm-mono ${mode === 'live' ? 'rm-badge-low' : 'rm-badge-primary'}`}>
                 {mode === 'live' ? 'LIVE FORGE TRIGGERS' : 'DEMO EVENT SIMULATOR'}
               </span>
             </div>
-            <div className="rm-muted" style={{ fontSize: 12.5 }}>
+            <div className="rm-muted" style={{ fontSize: 13.5, lineHeight: 1.52, maxWidth: '66ch' }}>
               Catch the ripple before it spreads. Watches selected Jira issues and projects for priority, workflow,
-              dependency, ownership, and deadline changes, recalculates blast radius via RippleMap's impact and risk
+              dependency, ownership, and deadline changes, recalculates blast radius via RippleMap&apos;s impact and risk
               engines, and creates evidence-backed review alerts.
             </div>
           </div>
@@ -560,7 +561,7 @@ export const ChangeWatchPage: React.FC<ChangeWatchPageProps> = ({
       {mode === 'demo' && (
         <div
           className="rm-card"
-          style={{ borderLeft: '4px solid var(--rm-primary)', background: '#F8FBFF' }}
+          style={{ borderColor: 'var(--rm-primary-border)', background: 'var(--rm-surface-subtle)' }}
         >
           <div className="rm-flex-between" style={{ flexWrap: 'wrap', gap: 10, marginBottom: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -846,7 +847,7 @@ export const ChangeWatchPage: React.FC<ChangeWatchPageProps> = ({
 
                         {isExpanded && (
                           <tr>
-                            <td colSpan={8} style={{ background: '#FAFBFD', padding: '12px 16px' }}>
+                            <td colSpan={8} style={{ background: 'rgba(11, 18, 17, 0.48)', padding: '12px 16px' }}>
                               <div className="rm-grid-2" style={{ gap: 14 }}>
                                 <div>
                                   <div style={{ fontWeight: 650, fontSize: 12.5, marginBottom: 6 }}>
@@ -859,7 +860,7 @@ export const ChangeWatchPage: React.FC<ChangeWatchPageProps> = ({
                                         style={{
                                           fontSize: 12,
                                           padding: '6px 8px',
-                                          background: '#FFFFFF',
+                                          background: 'var(--rm-glass-secondary)',
                                           border: '1px solid var(--rm-border)',
                                           borderRadius: 'var(--rm-radius-xs)',
                                         }}

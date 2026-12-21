@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plus, RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw, Search } from 'lucide-react';
 import type { DashboardPage } from '../types';
 
 interface TopBarProps {
@@ -11,46 +11,67 @@ interface TopBarProps {
   onOpenNewReview: () => void;
 }
 
-const PAGE_META: Record<DashboardPage, { title: string; subtitle: string }> = {
+const PAGE_META: Record<
+  DashboardPage,
+  { kicker: string; titleLead: string; titleItalic?: string; subtitle: string }
+> = {
   overview: {
-    title: 'Engineering change intelligence',
-    subtitle: 'Understand what your changes touch before they affect the rest of your organization.',
+    kicker: 'Overview · Operations Desk',
+    titleLead: 'Engineering Change',
+    titleItalic: 'Desk',
+    subtitle: 'Understand the impact. Connect the context. Ship with confidence.',
   },
   explorer: {
-    title: 'Impact Explorer',
-    subtitle: 'Interactive dependency topology, source evidence inspection, and suggested next steps.',
+    kicker: 'Topology · Evidence Graph',
+    titleLead: 'Impact',
+    titleItalic: 'Explorer',
+    subtitle: 'Traverse direct, indirect, and inferred relationships with clickable source evidence.',
   },
   readiness: {
-    title: 'Release Readiness',
-    subtitle: 'Know what’s blocking your release before it reaches production.',
+    kicker: 'Decision Intelligence',
+    titleLead: 'Release',
+    titleItalic: 'Readiness',
+    subtitle: 'Deterministic readiness signals, blocker evidence, and concrete ship criteria.',
   },
   passports: {
-    title: 'Change Review Passports',
-    subtitle: 'Every important change deserves an evidence-backed review.',
+    kicker: 'Governance · Review Record',
+    titleLead: 'Change Review',
+    titleItalic: 'Passports',
+    subtitle: 'Professionally structured engineering change records, sign-offs, and audit history.',
   },
   simulator: {
-    title: 'What-if Impact Simulator',
-    subtitle: 'Understand the potential impact before making the change.',
+    kicker: 'Pre-Change Modeling',
+    titleLead: 'What-if Impact',
+    titleItalic: 'Simulator',
+    subtitle: 'Model hypothetical technical changes before touching Jira issues or production.',
   },
   'change-watch': {
-    title: 'Change Watch',
-    subtitle: 'Catch the ripple before it spreads — proactive Jira change monitoring & impact alerts.',
+    kicker: 'Proactive Monitoring',
+    titleLead: 'Change',
+    titleItalic: 'Watch',
+    subtitle: 'Event-driven Jira monitoring, risk deltas, and evidence-backed review alerts.',
   },
   risk: {
-    title: 'Risk & Dependencies',
-    subtitle: 'Deterministic risk scoring breakdown, cross-team exposure, and unresolved blockers.',
+    kicker: 'Scoring Register',
+    titleLead: 'Risk &',
+    titleItalic: 'Dependencies',
+    subtitle: 'Six-factor deterministic risk scoring separated clearly from evidence confidence.',
   },
   activity: {
-    title: 'Activity',
-    subtitle: 'Chronological review history, detected risks, recommendations, and created Jira tasks.',
+    kicker: 'Audit Ledger',
+    titleLead: 'Engineering',
+    titleItalic: 'Activity',
+    subtitle: 'Chronological record of reviews, alerts, decisions, and confirmed Jira writes.',
   },
   integrations: {
-    title: 'Integrations',
-    subtitle: 'Workspace connections, OAuth scope readiness, and Preview capability status.',
+    kicker: 'Connected Sources',
+    titleLead: 'Integrations',
+    subtitle: 'Connection health, scope readiness, Teamwork Graph, Rovo agent, and MCP tools.',
   },
   settings: {
-    title: 'Settings',
-    subtitle: 'Risk scoring weights, analysis thresholds, cache controls, and workspace mode.',
+    kicker: 'Workspace Configuration',
+    titleLead: 'Settings',
+    subtitle: 'Risk scoring weights, traversal thresholds, cache controls, and workspace mode.',
   },
 };
 
@@ -65,15 +86,37 @@ export const TopBar: React.FC<TopBarProps> = ({
   const meta = PAGE_META[activePage];
   return (
     <header className="rm-topbar">
-      <div>
-        <h1 className="rm-topbar-title">{meta.title}</h1>
+      <div style={{ minWidth: 0 }}>
+        <div className="rm-topbar-kicker">{meta.kicker}</div>
+        <h1 className="rm-topbar-title">
+          {meta.titleLead}
+          {meta.titleItalic ? (
+            <>
+              {' '}
+              <em>{meta.titleItalic}</em>
+            </>
+          ) : null}
+        </h1>
         <div className="rm-topbar-sub">{meta.subtitle}</div>
       </div>
 
       <div className="rm-topbar-actions">
-        <span className="rm-badge rm-badge-neutral rm-mono">{workspaceLabel}</span>
-        <span className={`rm-badge ${mode === 'live' ? 'rm-badge-low' : 'rm-badge-primary'}`}>
-          {mode === 'live' ? 'Live Mode' : 'Demo Mode'}
+        <button
+          type="button"
+          className="rm-btn rm-btn-sm"
+          onClick={onOpenNewReview}
+          title="Look up any Jira issue to run an impact review"
+          aria-label="Search or look up Jira issue"
+        >
+          <Search size={13} />
+          <span>Find issue</span>
+        </button>
+        <span className="rm-mode-indicator rm-mono" title="Active workspace context">
+          {workspaceLabel}
+        </span>
+        <span className={`rm-mode-indicator ${mode === 'live' ? 'live' : 'demo'}`}>
+          <span className="rm-status-dot" aria-hidden="true" />
+          <span>{mode === 'live' ? 'LIVE' : 'DEMO DATA'}</span>
         </span>
         <button
           type="button"
@@ -83,7 +126,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           aria-label="Refresh workspace data"
         >
           <RefreshCw size={13} />
-          {isRefreshing ? 'Refreshing...' : 'Refresh'}
+          <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
         </button>
         <button
           type="button"
@@ -91,7 +134,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={onOpenNewReview}
         >
           <Plus size={14} />
-          New Impact Review
+          <span>New Review</span>
         </button>
       </div>
     </header>

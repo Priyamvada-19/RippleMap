@@ -82,10 +82,10 @@ export const NewReviewModal: React.FC<NewReviewModalProps> = ({
       <div className="rm-modal" style={{ maxWidth: 640 }}>
         <div className="rm-flex-between" style={{ marginBottom: 12 }}>
           <div>
-            <h2 id="rm-new-review-title" style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+            <h2 id="rm-new-review-title" className="rm-editorial-heading">
               New Impact Review
             </h2>
-            <div className="rm-muted" style={{ fontSize: 12 }}>
+            <div className="rm-muted" style={{ fontSize: 13.5, marginTop: 2 }}>
               Retrieve and verify a Jira issue before mapping its downstream dependencies.
             </div>
           </div>

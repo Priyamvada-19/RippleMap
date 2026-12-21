@@ -8,24 +8,36 @@ export const RiskMeter: React.FC<{ risk: RiskAssessment; compact?: boolean }> = 
 }) => {
   const color =
     risk.riskLevel === 'Critical'
-      ? 'var(--rm-risk-critical)'
+      ? 'var(--rm-danger)'
       : risk.riskLevel === 'High'
-        ? 'var(--rm-risk-high)'
+        ? 'var(--rm-high)'
         : risk.riskLevel === 'Medium'
-          ? 'var(--rm-risk-medium)'
-          : 'var(--rm-risk-low)';
+          ? 'var(--rm-warning)'
+          : 'var(--rm-success)';
 
   return (
-    <div className="rm-list-stack" style={{ gap: compact ? 8 : 12 }}>
-      <div className="rm-flex-between" style={{ flexWrap: 'wrap' }}>
+    <div className="rm-list-stack" style={{ gap: compact ? 8 : 11 }}>
+      <div className="rm-flex-between" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div>
-          <div className="rm-muted" style={{ fontSize: 11.5, marginBottom: 2 }}>
-            Application Risk Score
+          <div className="rm-section-kicker" style={{ marginBottom: 3 }}>
+            Calculated Risk Score
           </div>
           <div className="rm-flex-center">
-            <span style={{ fontSize: compact ? 22 : 26, fontWeight: 750 }}>
+            <span
+              className="rm-serif"
+              style={{
+                fontSize: compact ? 30 : 38,
+                fontWeight: 400,
+                lineHeight: 0.96,
+                letterSpacing: '-0.02em',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
               {risk.overallScore}
-              <span className="rm-muted" style={{ fontSize: 13, fontWeight: 500 }}>
+              <span
+                className="rm-mono rm-muted"
+                style={{ fontSize: 13, fontWeight: 400, marginLeft: 3 }}
+              >
                 /100
               </span>
             </span>
@@ -33,7 +45,7 @@ export const RiskMeter: React.FC<{ risk: RiskAssessment; compact?: boolean }> = 
           </div>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div className="rm-muted" style={{ fontSize: 11.5, marginBottom: 4 }}>
+          <div className="rm-section-kicker" style={{ marginBottom: 4 }}>
             Evidence Confidence
           </div>
           <ConfidenceBadge level={risk.confidenceLevel} score={risk.confidenceScore} />
@@ -48,7 +60,7 @@ export const RiskMeter: React.FC<{ risk: RiskAssessment; compact?: boolean }> = 
       </div>
 
       {!compact && (
-        <div className="rm-muted" style={{ fontSize: 12 }}>
+        <div className="rm-muted" style={{ fontSize: 13, lineHeight: 1.5, maxWidth: '58ch' }}>
           {risk.confidenceReason}
         </div>
       )}

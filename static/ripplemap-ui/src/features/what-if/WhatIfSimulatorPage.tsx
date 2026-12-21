@@ -19,6 +19,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { NodeDetailsDrawer } from '../../components/NodeDetailsDrawer';
+import { RippleMark } from '../../components/RippleMark';
 import { RiskMeter } from '../../components/RiskMeter';
 import {
   ConfidenceBadge,
@@ -991,28 +992,28 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
               }}
             >
               <div>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{blastRadiusBreakdown.directIssues}</div>
-                <div className="rm-muted" style={{ fontSize: 10.5 }}>Direct issues</div>
+                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 24, lineHeight: 1.05 }}>{blastRadiusBreakdown.directIssues}</div>
+                <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>Direct issues</div>
               </div>
               <div>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{blastRadiusBreakdown.indirectProjects}</div>
-                <div className="rm-muted" style={{ fontSize: 10.5 }}>Other projects</div>
+                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 24, lineHeight: 1.05 }}>{blastRadiusBreakdown.indirectProjects}</div>
+                <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>Other projects</div>
               </div>
               <div>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{blastRadiusBreakdown.componentsOrServices}</div>
-                <div className="rm-muted" style={{ fontSize: 10.5 }}>Components</div>
+                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 24, lineHeight: 1.05 }}>{blastRadiusBreakdown.componentsOrServices}</div>
+                <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>Components</div>
               </div>
               <div>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{blastRadiusBreakdown.teams}</div>
-                <div className="rm-muted" style={{ fontSize: 10.5 }}>Teams</div>
+                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 24, lineHeight: 1.05 }}>{blastRadiusBreakdown.teams}</div>
+                <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>Teams</div>
               </div>
               <div>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{blastRadiusBreakdown.docs}</div>
-                <div className="rm-muted" style={{ fontSize: 10.5 }}>Docs</div>
+                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 24, lineHeight: 1.05 }}>{blastRadiusBreakdown.docs}</div>
+                <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>Docs</div>
               </div>
               <div>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{blastRadiusBreakdown.pullRequests}</div>
-                <div className="rm-muted" style={{ fontSize: 10.5 }}>Pull reqs</div>
+                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 24, lineHeight: 1.05 }}>{blastRadiusBreakdown.pullRequests}</div>
+                <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>Pull reqs</div>
               </div>
             </div>
           )}
@@ -1035,7 +1036,7 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
             >
               <div style={{ maxWidth: 440, textAlign: 'center' }}>
                 <FlaskConical size={28} color="var(--rm-primary)" style={{ marginBottom: 10 }} />
-                <h3 style={{ margin: '0 0 6px' }}>Run a What-if Simulation</h3>
+                <h3 className="rm-editorial-heading" style={{ marginBottom: 8 }}>Run a What-if Simulation</h3>
                 <p className="rm-muted" style={{ marginBottom: 16 }}>
                   Choose a Jira starting point and define the hypothetical change on the left, then click <strong>Run simulation</strong> to model its blast radius and risk delta without modifying Jira.
                 </p>
@@ -1068,7 +1069,10 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
               <div className="rm-card-header" style={{ marginBottom: 0 }}>
                 <h2 className="rm-card-title">Impact & Risk Comparison</h2>
               </div>
-              <div className="rm-muted" style={{ fontSize: 12.5 }}>
+              <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 0 4px' }}>
+                <RippleMark size={40} animated />
+              </div>
+              <div className="rm-muted" style={{ fontSize: 12.5, textAlign: 'center' }}>
                 Run a simulation to inspect baseline vs. proposed risk scores, factor deltas, newly exposed dependencies, and recommended pre-change actions.
               </div>
               {savedScenarios.length > 0 && (
@@ -1117,25 +1121,29 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
 
                 <div className="rm-grid-2" style={{ gap: 8, marginBottom: 8 }}>
                   <div className="rm-card-compact">
-                    <div className="rm-muted" style={{ fontSize: 11 }}>Existing Baseline</div>
-                    <div className="rm-flex-center" style={{ marginTop: 3 }}>
-                      <strong style={{ fontSize: 18 }}>{simResult.comparison.baselineScore}</strong>
+                    <div className="rm-muted" style={{ fontSize: 12 }}>Existing Baseline</div>
+                    <div className="rm-flex-center" style={{ marginTop: 4 }}>
+                      <strong className="rm-serif" style={{ fontSize: 30, fontWeight: 400, lineHeight: 0.95 }}>
+                        {simResult.comparison.baselineScore}
+                      </strong>
                       <RiskBadge level={simResult.comparison.baselineRiskLevel} />
                     </div>
-                    <div style={{ marginTop: 5 }}>
+                    <div style={{ marginTop: 6 }}>
                       <ConfidenceBadge
                         level={simResult.comparison.baselineConfidenceLevel}
                         score={simResult.comparison.baselineConfidenceScore}
                       />
                     </div>
                   </div>
-                  <div className="rm-card-compact" style={{ borderColor: '#C084FC' }}>
-                    <div className="rm-muted" style={{ fontSize: 11 }}>Proposed Scenario</div>
-                    <div className="rm-flex-center" style={{ marginTop: 3 }}>
-                      <strong style={{ fontSize: 18 }}>{simResult.comparison.simulatedScore}</strong>
+                  <div className="rm-card-compact" style={{ borderColor: 'var(--rm-hypothetical-border)' }}>
+                    <div className="rm-muted" style={{ fontSize: 12 }}>Proposed Scenario</div>
+                    <div className="rm-flex-center" style={{ marginTop: 4 }}>
+                      <strong className="rm-serif" style={{ fontSize: 30, fontWeight: 400, lineHeight: 0.95 }}>
+                        {simResult.comparison.simulatedScore}
+                      </strong>
                       <RiskBadge level={simResult.comparison.simulatedRiskLevel} />
                     </div>
-                    <div style={{ marginTop: 5 }}>
+                    <div style={{ marginTop: 6 }}>
                       <ConfidenceBadge
                         level={simResult.comparison.simulatedConfidenceLevel}
                         score={simResult.comparison.simulatedConfidenceScore}

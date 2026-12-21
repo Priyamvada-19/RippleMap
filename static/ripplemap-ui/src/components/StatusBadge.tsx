@@ -37,10 +37,12 @@ export const RiskBadge: React.FC<{ level: RiskLevel; score?: number }> = ({ leve
   return (
     <span className={`rm-badge ${cls}`}>
       <Icon size={11} aria-hidden="true" />
-      <span>
-        {level}
-        {typeof score === 'number' ? ` · ${score}` : ''}
-      </span>
+      <span>{level}</span>
+      {typeof score === 'number' && (
+        <span className="rm-mono" style={{ opacity: 0.9 }}>
+          {score}
+        </span>
+      )}
     </span>
   );
 };
@@ -51,13 +53,14 @@ export const ConfidenceBadge: React.FC<{ level: ConfidenceLevel; score?: number 
 }) => {
   const cls =
     level === 'High'
-      ? 'rm-badge-primary'
+      ? 'rm-badge-cobalt'
       : level === 'Medium'
         ? 'rm-badge-medium'
         : 'rm-badge-neutral';
   return (
     <span className={`rm-badge ${cls}`}>
-      {level} confidence{typeof score === 'number' ? ` (${score}%)` : ''}
+      <span>{level} confidence</span>
+      {typeof score === 'number' && <span className="rm-mono">{score}%</span>}
     </span>
   );
 };
@@ -70,25 +73,25 @@ export const TierBadge: React.FC<{ tier: ConnectionTier; verified: boolean }> = 
     return (
       <span className="rm-badge rm-badge-medium">
         <HelpCircle size={11} aria-hidden="true" />
-        Inferred · Unverified
+        <span>Inferred</span>
       </span>
     );
   }
   if (tier === 'direct') {
-    return <span className="rm-badge rm-badge-primary">Verified · Direct</span>;
+    return <span className="rm-badge rm-badge-cobalt">Observed · Direct</span>;
   }
-  return <span className="rm-badge rm-badge-neutral">Verified · 2nd Hop</span>;
+  return <span className="rm-badge rm-badge-neutral">Observed · 2nd Hop</span>;
 };
 
 export const SourceBadge: React.FC<{ source: SourceSystem }> = ({ source }) => {
   const label =
     source === 'jira'
-      ? 'Jira Cloud'
+      ? 'Jira'
       : source === 'confluence'
         ? 'Confluence'
         : source === 'teamwork_graph'
           ? 'Teamwork Graph'
-          : 'Heuristic Inference';
+          : 'Heuristic';
   return <span className="rm-badge rm-badge-neutral">{label}</span>;
 };
 
@@ -97,7 +100,7 @@ export const HealthBadge: React.FC<{ status: IntegrationHealthState }> = ({ stat
     return (
       <span className="rm-badge rm-badge-low">
         <CheckCircle2 size={11} aria-hidden="true" />
-        Connected
+        <span>Connected</span>
       </span>
     );
   }
@@ -105,15 +108,15 @@ export const HealthBadge: React.FC<{ status: IntegrationHealthState }> = ({ stat
     return (
       <span className="rm-badge rm-badge-medium">
         <AlertCircle size={11} aria-hidden="true" />
-        Partially available
+        <span>Partial / limited</span>
       </span>
     );
   }
   if (status === 'awaiting_authorization') {
     return (
-      <span className="rm-badge rm-badge-medium">
+      <span className="rm-badge rm-badge-high">
         <Clock size={11} aria-hidden="true" />
-        Authorization required
+        <span>Permission missing</span>
       </span>
     );
   }
@@ -121,14 +124,14 @@ export const HealthBadge: React.FC<{ status: IntegrationHealthState }> = ({ stat
     return (
       <span className="rm-badge rm-badge-neutral">
         <HelpCircle size={11} aria-hidden="true" />
-        Manifest configured, not verified
+        <span>Available / not configured</span>
       </span>
     );
   }
   return (
     <span className="rm-badge rm-badge-critical">
       <AlertTriangle size={11} aria-hidden="true" />
-      Unavailable
+      <span>Request failed / unavailable</span>
     </span>
   );
 };

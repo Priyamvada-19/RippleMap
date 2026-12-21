@@ -1,5 +1,6 @@
 import React from 'react';
 import { ExternalLink, FileCheck2, PlusCircle, RefreshCw } from 'lucide-react';
+import { RippleMark } from '../components/RippleMark';
 import { RiskMeter } from '../components/RiskMeter';
 import { RiskBadge, TierBadge } from '../components/StatusBadge';
 import { openAtlassianUrl } from '../services/bridgeClient';
@@ -41,15 +42,10 @@ export const IssuePanelView: React.FC<IssuePanelViewProps> = ({
         <div className="rm-card-compact">
           <div className="rm-flex-between" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
             <div className="rm-flex-center">
-              <div className="rm-brand-mark" style={{ width: 24, height: 24, background: 'var(--rm-primary)', border: 'none', color: '#FFFFFF' }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                  <circle cx="12" cy="12" r="3" fill="currentColor" />
-                  <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.8" strokeDasharray="3 2.5" />
-                </svg>
-              </div>
+              <RippleMark size={24} />
               <div>
-                <div style={{ fontWeight: 700, fontSize: 13 }}>RippleMap Change Review</div>
-                <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>
+                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 19, lineHeight: 1.05 }}>RippleMap Change Review</div>
+                <div className="rm-muted rm-mono" style={{ fontSize: 11.5 }}>
                   {issueKey || 'Current Issue'}
                   {mode === 'demo' ? ' · DEMO DATA' : ''}
                 </div>
@@ -105,21 +101,21 @@ export const IssuePanelView: React.FC<IssuePanelViewProps> = ({
                   marginTop: 8,
                 }}
               >
-                <div className="rm-card-compact" style={{ padding: '5px 6px', textAlign: 'center' }}>
-                  <div style={{ fontWeight: 700 }}>{analysis.stats.directCount}</div>
-                  <div className="rm-muted" style={{ fontSize: 10 }}>Direct</div>
+                <div className="rm-card-compact" style={{ padding: '6px 6px', textAlign: 'center' }}>
+                  <div className="rm-serif" style={{ fontSize: 22, lineHeight: 1.05 }}>{analysis.stats.directCount}</div>
+                  <div className="rm-muted" style={{ fontSize: 11 }}>Direct</div>
                 </div>
-                <div className="rm-card-compact" style={{ padding: '5px 6px', textAlign: 'center' }}>
-                  <div style={{ fontWeight: 700 }}>{analysis.stats.indirectCount}</div>
-                  <div className="rm-muted" style={{ fontSize: 10 }}>Indirect</div>
+                <div className="rm-card-compact" style={{ padding: '6px 6px', textAlign: 'center' }}>
+                  <div className="rm-serif" style={{ fontSize: 22, lineHeight: 1.05 }}>{analysis.stats.indirectCount}</div>
+                  <div className="rm-muted" style={{ fontSize: 11 }}>Indirect</div>
                 </div>
-                <div className="rm-card-compact" style={{ padding: '5px 6px', textAlign: 'center' }}>
-                  <div style={{ fontWeight: 700 }}>{analysis.stats.inferredCount}</div>
-                  <div className="rm-muted" style={{ fontSize: 10 }}>Inferred</div>
+                <div className="rm-card-compact" style={{ padding: '6px 6px', textAlign: 'center' }}>
+                  <div className="rm-serif" style={{ fontSize: 22, lineHeight: 1.05 }}>{analysis.stats.inferredCount}</div>
+                  <div className="rm-muted" style={{ fontSize: 11 }}>Inferred</div>
                 </div>
-                <div className="rm-card-compact" style={{ padding: '5px 6px', textAlign: 'center' }}>
-                  <div style={{ fontWeight: 700 }}>{analysis.stats.affectedTeamsCount}</div>
-                  <div className="rm-muted" style={{ fontSize: 10 }}>Teams</div>
+                <div className="rm-card-compact" style={{ padding: '6px 6px', textAlign: 'center' }}>
+                  <div className="rm-serif" style={{ fontSize: 22, lineHeight: 1.05 }}>{analysis.stats.affectedTeamsCount}</div>
+                  <div className="rm-muted" style={{ fontSize: 11 }}>Teams</div>
                 </div>
               </div>
             </div>

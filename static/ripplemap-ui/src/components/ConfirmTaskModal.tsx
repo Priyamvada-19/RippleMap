@@ -49,8 +49,8 @@ export const ConfirmTaskModal: React.FC<ConfirmTaskModalProps> = ({
     <div className="rm-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rm-confirm-title">
       <div className="rm-modal">
         <div className="rm-flex-between" style={{ marginBottom: 12 }}>
-          <h2 id="rm-confirm-title" style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
-            Confirm Remediation Jira Task
+          <h2 id="rm-confirm-title" className="rm-editorial-heading">
+            Confirm Remediation Task
           </h2>
           <button type="button" className="rm-btn rm-btn-ghost rm-btn-sm" onClick={onCancel} aria-label="Close confirmation dialog">
             <X size={16} />

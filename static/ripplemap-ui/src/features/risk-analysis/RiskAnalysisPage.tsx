@@ -124,8 +124,8 @@ export const RiskAnalysisPage: React.FC<RiskAnalysisPageProps> = ({
       {/* Reviewed Changes Risk Table */}
       <section className="rm-card">
         <div className="rm-card-header" style={{ flexWrap: 'wrap' }}>
-          <h2 className="rm-card-title">
-            <Layers size={15} /> Reviewed Changes & Risk Register
+          <h2 className="rm-editorial-heading" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Layers size={17} color="var(--rm-primary)" /> Reviewed Changes &amp; Risk Register
           </h2>
           <div className="rm-flex-center" style={{ flexWrap: 'wrap' }}>
             <select
@@ -263,13 +263,13 @@ export const RiskAnalysisPage: React.FC<RiskAnalysisPageProps> = ({
           <div className="rm-grid-2">
             <section className="rm-card">
               <div className="rm-card-header">
-                <h2 className="rm-card-title">
-                  <AlertTriangle size={15} /> Explainable Risk Calculation — {analysis.rootIssue.key}
+                <h2 className="rm-editorial-heading" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <AlertTriangle size={17} color="var(--rm-high)" /> Explainable Risk Calculation
                 </h2>
               </div>
               <RiskMeter risk={analysis.risk} />
-              <p style={{ fontSize: 12.5, marginTop: 10, marginBottom: 6 }}>{analysis.risk.summary}</p>
-              <div className="rm-muted" style={{ fontSize: 11.5, marginBottom: 8 }}>
+              <p className="rm-editorial-lead" style={{ marginTop: 12, marginBottom: 8 }}>{analysis.risk.summary}</p>
+              <div className="rm-muted" style={{ fontSize: 12.5, marginBottom: 10 }}>
                 {analysis.risk.classificationNotice}
               </div>
               {analysis.risk.missingEvidenceNotes.length > 0 && (
@@ -284,7 +284,7 @@ export const RiskAnalysisPage: React.FC<RiskAnalysisPageProps> = ({
 
             <section className="rm-card">
               <div className="rm-card-header">
-                <h2 className="rm-card-title">Configured Factor Weights & Contributions</h2>
+                <h2 className="rm-editorial-heading">Configured Factor Weights</h2>
               </div>
               <div className="rm-list-stack" style={{ gap: 9 }}>
                 {analysis.risk.factors.map((f) => {
