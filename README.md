@@ -1,227 +1,171 @@
 # RippleMap
+### Every engineering change leaves a ripple. See where it travels.
 
-> **Understand the impact. Connect the context. Move work forward.**
+**An Engineering Observatory for change impact intelligence, dependency discovery, risk analysis, and release confidence — built natively on Atlassian Forge.**
 
-**RippleMap** is an organizational change-impact, engineering governance, and release-readiness intelligence application built natively on **Atlassian Forge** for **Atlassian Codegeist 2026**.
-
-When teams modify a high-impact Jira issue, plan an architectural change, or prepare a release Fix Version for production, RippleMap connects Jira dependencies, cross-project links, Confluence specifications, and Teamwork Graph relationships (teams, goals, pull requests), applies deterministic risk scoring, monitors watched issues via Forge triggers, structures evidence-backed **Change Review Passports**, evaluates deterministic **Release Readiness**, and powers a **Rovo Release Readiness Agent** and **Rovo MCP server**.
-
----
-
-## Core Questions RippleMap Answers
-
-1. **What could this change affect?** — Multi-hop Jira dependencies, cross-project links, components, Fix Versions, Confluence pages, pull requests, and Teamwork Graph goals.
-2. **Why could it affect those things?** — Explicit relationship semantics (`BLOCKS`, `DEPENDS_ON`, `DOCUMENTS`, `BELONGS_TO`) clearly separated from heuristic/inferred signals.
-3. **Who needs to know about it?** — Issue assignees, component leads, project leads, and Teamwork Graph teams.
-4. **What should happen next?** — Prioritized remediation recommendations, structured Change Review Passports, release readiness checks, and confirmation-gated Jira task creation.
+[![Built with Atlassian Forge](https://img.shields.io/badge/Built%20with-Atlassian%20Forge-1868DB?style=flat-square)](https://developer.atlassian.com/platform/forge/)
+[![React](https://img.shields.io/badge/Frontend-React%20%2B%20TypeScript-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
+[![Node.js](https://img.shields.io/badge/Runtime-Node.js%2024-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Vite](https://img.shields.io/badge/Bundler-Vite-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
+[![Tests](https://img.shields.io/badge/Testing-Vitest-6E9F18?style=flat-square)](https://vitest.dev/)
 
 ---
 
-## Product Capabilities & Navigation
+## The problem isn't the change. It's everything the change touches.
 
-RippleMap provides a **Jira Global Page** (`jira:globalPage` — `ripplemap-global-page`, `layout: blank`) with 9 primary workspace views plus Settings, alongside a **Jira Issue Panel** (`jira:issuePanel` — `ripplemap-issue-panel`):
+A developer updates one Jira issue.
 
-1. **Overview** — Workspace summary KPIs, high-risk dependencies, team impact breakdown, active risk trends, attention-needed Change Review Passports, and a guided 8-step `PAY-104` interactive walkthrough in Demo Mode.
-2. **Impact Explorer** — Interactive dark-canvas dependency graph supporting pan, zoom, drag, and filters for **Direct**, **Indirect**, **Verified**, and **Inferred** edges, paired with a **Node Details Drawer** and the **Four Core Questions** panel.
-3. **Release Readiness** — Project and Jira Fix Version selector (`PAYMENTS` / `Payment Platform v2.4` vs `Payment Platform v2.3` in Demo Mode), deterministic 7-dimension evaluation, rule breakdowns, critical blockers, evidence coverage accounting, explicit non-guarantee disclaimer, and **`Open in Rovo`** launch trigger.
-4. **Change Review Passports** — Structured, shareable engineering change review records (`DRAFT`, `IN_REVIEW`, `CHANGES_REQUESTED`, `APPROVED`, `VERIFIED`, `ARCHIVED`) created from impact analyses, What-if simulations, or Change Watch events, with reviewer threads, audit snapshots, staleness/reassessment tracking, JSON/print export, and optional Confluence publishing.
-5. **What-if Simulator** — Hypothetical change simulation workspace (`Understand the potential impact before making the change`) starting from an existing issue, project, component, or dependency—reusing RippleMap's dependency, impact, risk, and recommendation engines read-only, with baseline vs hypothetical delta comparison and saved scenarios.
-6. **Change Watch** — Event-driven proactive monitoring (`Catch the ripple before it spreads`) backed by `change-watch-trigger` (`avi:jira:updated:issue`, `avi:jira:created:issue`, `avi:jira:created:issuelink`, `avi:jira:deleted:issuelink`), tracking watched issues/projects, risk score deltas, newly detected dependencies, unread review notifications, and Demo Event presets.
-7. **Risk & Dependencies** — Deterministic 6-factor risk scoring breakdown (`0–100`), separate **Evidence Confidence** (`Low`, `Medium`, `High`), entity risk register, and Confluence documentation drift signals.
-8. **Activity** — Chronological audit trail of impact analyses, risk alerts, Passport workflow events, Change Watch checks, and remediation task creations (`[DEMO SIMULATION]` vs live Jira writes).
-9. **Integrations** — Transparent workspace connection health for Jira Cloud, Confluence, Teamwork Graph, Rovo Agent, and Atlassian MCP, listing required OAuth scopes and distinguishing verified endpoints from manifest-configured capabilities.
-10. **Settings** — Configurable 6-factor risk scoring weights, stale-dependency threshold (days), graph traversal depth, inferred-signal toggle, Confluence search limits, and Demo/Live workspace switching.
-11. **Jira Issue Panel (`jira:issuePanel`)** — Context-aware panel embedded directly inside Jira issues showing immediate blast radius, risk score, affected teams/docs, and confirmation-gated remediation task creation.
+Seems harmless.
 
----
+But that issue might be connected to three other services, an architectural specification, another team's deliverable, a pending release, and a dependency nobody has reviewed in weeks.
 
-## Release Readiness Agent & Rovo Skill (`release-readiness`)
+The actual impact is rarely contained within the issue being edited.
 
-RippleMap includes **`ripplemap-impact-agent`** (`rovo:agent`) paired with a Forge **`rovo:skill`** (`release-readiness` in `skills/release-readiness/SKILL.md`) and 12 Forge `action` modules.
+And yet, engineering teams often discover these consequences only after something breaks, a release gets delayed, or an overlooked dependency becomes everyone's problem.
 
-### Deterministic 7-Dimension Readiness Model
-When evaluating a project and Fix Version (`releaseReadinessCore.ts` & `releaseReadinessService.ts`), RippleMap computes both a deterministic assessment and a structured 10-section **RELEASE READINESS REPORT** across seven dimensions:
+**RippleMap exists to make those consequences visible before they become incidents.**
 
-1. **Issue Completion** (`issueCompletion`) — Total vs resolved issues, unresolved high/critical items, missing resolutions, and incomplete subtasks.
-2. **Dependency Readiness** (`dependencyReadiness`) — Active blocking links, unresolved cross-project dependencies, external team coupling, and unreviewed blocking chains.
-3. **Risk Assessment** (`riskAssessment`) — Peak and average deterministic risk scores, critical chains, documentation/review gaps, and unresolved recommendations.
-4. **Change Watch** (`changeWatch`) — Analyzed change events, risk escalations, newly detected dependencies, and separate accounting for queued/failed monitoring events.
-5. **Change Review Passports** (`changeReviewPassports`) — Missing passports on High/Critical issues, `DRAFT`/`IN_REVIEW`/`CHANGES_REQUESTED` passports, and `requiresReassessment` flags.
-6. **Documentation Readiness** (`documentationReadiness`) — Matched Confluence specs, runbooks, test plans, release docs, and change records.
-7. **Team Ownership & Readiness** (`teamReadiness`) — Affected Teamwork Graph teams, unassigned issues, inferred ownership markers, and cross-team notification actions.
+It connects engineering context across Jira, Confluence, Atlassian Teamwork Graph, and Rovo to help teams understand what a change affects, why it matters, who needs to know, and what should happen next.
 
-### Readiness Classifications & Guardrails
-- **Four Classifications**:
-  - `READY` — All configured rules pass with sufficient retrieved evidence (always paired with the explicit disclaimer: *Even `READY` does not guarantee a successful production deployment*).
-  - `AT_RISK` — No hard stop blockers triggered, but non-blocking warnings exist (e.g., pending reviews, stale links, documentation gaps, inferred ownership).
-  - `NOT_READY` — One or more blocking rules triggered (e.g., unresolved critical-priority issue, active unresolved blocking link, risk score >= 80, Change Watch risk escalation, `CHANGES_REQUESTED` passport, or `requiresReassessment` passport).
-  - `INSUFFICIENT_DATA` — Required Jira release evidence is inaccessible, Fix Version is unmatched/empty, or evidence coverage falls below the configured minimum threshold (`0.45`).
-- **Strict Separation & Honesty Guardrails**:
-  - Queued or `processing` Change Watch events are **never** counted as analyzed changes.
-  - Inaccessible or unauthorized Confluence access (`awaiting_authorization` / `unavailable`) is **never** treated as missing documentation (`connected` with 0 matches).
-  - `create-remediation-issue` is strictly read-only by default and enforces `confirmed: true` in backend code after explicit user confirmation.
-  - Inside Jira Custom UI, clicking **`Open in Rovo`** uses `@forge/bridge` (`rovo.isEnabled()` / `rovo.open(...)`) with an explicit fallback message if Rovo is unavailable on the host site.
+Not another issue tracker.
+
+Not another dashboard full of disconnected metrics.
+
+An observatory for understanding how engineering decisions ripple across an organization.
 
 ---
 
-## Architecture
+## Imagine this.
 
-### Registered Forge App (`manifest.yml`)
-- **App ID**: `ari:cloud:ecosystem::app/95508662-bcc6-4247-80bc-addc8e23308f`
-- **Runtime**: `nodejs24.x`
-- **Compatibility (`app.compatibility`)**:
-  - `jira.required: true`
-  - `confluence.required: false` (Jira-only installations work without requiring a Confluence license; when Confluence is installed and authorized, RippleMap enriches reviews with CQL documentation matches.)
-- **Rovo Discovery Metadata (`app.rovo`)**: tag `ripple`, keywords `change-impact`, `dependencies`, `risk-analysis`.
-- **Storage (`@forge/kvs`)**: Persists user settings, analysis history, cached impact analyses, activity events, saved What-if scenarios, Change Watch subscriptions/records/notifications, Change Review Passports, and the centralized privacy registry (`ripplemap:privacy:*`) under `storage:app`.
-- **Triggers**:
-  - `change-watch-trigger` (`trigger`): Subscribes to `avi:jira:updated:issue`, `avi:jira:created:issue`, `avi:jira:created:issuelink`, and `avi:jira:deleted:issuelink` with `filter.ignoreSelf: true`.
-  - `privacy-report-schedule` (`scheduledTrigger`, `interval: day`): Invokes `index.privacyReportTrigger` to run Atlassian Personal Data compliance reporting (`privacy.reportPersonalData()`), account update refreshes, and closed-account erasure.
-  - `ripplemap-pre-uninstall` (`preUninstall`): Invokes `index.preUninstallTrigger` for idempotent, PII-first KVS cleanup on app uninstall.
-- **Frontend Styling**: Pure custom CSS (`tokens.css`, `global.css`) built with Vite + React + TypeScript (no Tailwind CSS).
+Your team is preparing to modify `PAY-104`, an issue associated with the Payment Platform.
 
-### Forge Modules Summary
-- `jira:globalPage`: `ripplemap-global-page`
-- `jira:issuePanel`: `ripplemap-issue-panel`
-- `rovo:agent`: `ripplemap-impact-agent` (7 conversation starters, `release-readiness` skill, all 12 actions)
-- `rovo:skill`: `release-readiness` (`skills/release-readiness`, 10 read-only dependency tools)
-- `rovo:mcp`: `ripplemap-mcp-server` (exposes all 12 action tools)
-- `trigger`: `change-watch-trigger` -> `index.changeWatchTrigger`
-- `scheduledTrigger`: `privacy-report-schedule` (`day`) -> `index.privacyReportTrigger`
-- `preUninstall`: `ripplemap-pre-uninstall` -> `index.preUninstallTrigger`
-- `function`: 16 handler functions (`ripplemap-resolver`, `change-watch-handler`, `privacy-report-handler`, `pre-uninstall-handler`, and 12 action handlers)
+The change looks isolated.
 
-### Exposed Action & Rovo MCP Tools (`ripplemap-mcp-server`)
+RippleMap starts tracing its connections.
 
-| Tool Key (`manifest.yml`) | Verb | Handler (`src/index.ts`) | Purpose |
-|---|---|---|---|
-| `analyze-change-impact` | `GET` | `actionAnalyzeImpact` | Full multi-hop impact graph, risk breakdown, evidence confidence, and recommendations for an issue key |
-| `get-impacted-entities` | `GET` | `actionGetImpactedEntities` | Lists direct, indirect, and inferred entities (issues, projects, teams, docs, PRs, goals) |
-| `find-affected-owners` | `GET` | `actionFindAffectedOwners` | Identifies assignees, component/project leads, and Teamwork Graph teams needing notification |
-| `retrieve-related-documentation` | `GET` | `actionRetrieveDocs` | Searches Confluence via CQL and issue context for specs, runbooks, and API docs |
-| `generate-remediation-plan` | `GET` | `actionRemediationPlan` | Produces prioritized, evidence-backed remediation steps and draft Jira tasks |
-| `create-remediation-issue` | `CREATE` | `actionCreateRemediationIssue` | Creates a Jira task & optional `Relates` link **only when `confirmed: true`** |
-| `get-change-watch-alerts` | `GET` | `actionGetChangeWatchAlerts` | Retrieves Change Watch notifications, risk deltas, and dependency shifts |
-| `get-watch-subscriptions` | `GET` | `actionGetWatchSubscriptions` | Lists actively monitored Jira issues and projects in Change Watch |
-| `summarize-project-changes` | `GET` | `actionSummarizeProjectChanges` | Summarizes recent Change Watch updates and alerts for a Jira project |
-| `get-release-issues` | `GET` | `actionGetReleaseIssues` | Fetches Jira issues scoped to a project key and Fix Version with subtasks and blocking links |
-| `get-review-passport-status` | `GET` | `actionGetReviewPassportStatus` | Checks Change Review Passport workflow states, decisions, and reassessment flags |
-| `calculate-release-readiness` | `GET` | `actionCalculateReleaseReadiness` | Executes the deterministic 7-dimension Release Readiness evaluation & 10-section report |
+It discovers related Jira issues, follows downstream dependencies, identifies potentially affected components and teams, checks related documentation, and evaluates the risk associated with the change.
 
-### Project Structure
+Suddenly, the original issue is no longer the whole story.
 
-```text
-ripplemap/
-├── manifest.yml
-├── package.json
-├── tsconfig.json
-├── vitest.config.ts
-├── resources/
-│   └── rovo-agent-prompt.md
-├── skills/
-│   └── release-readiness/
-│       └── SKILL.md
-├── docs/
-│   ├── DEMO_SCRIPT.md
-│   ├── PRIVACY_POLICY.md
-│   └── SUBMISSION_CHECKLIST.md
-├── src/
-│   ├── index.ts
-│   ├── models/index.ts
-│   ├── storage/
-│   │   ├── kvsClient.ts
-│   │   └── kvsStore.ts
-│   ├── utils/validation.ts
-│   ├── resolvers/ripplemapResolver.ts
-│   ├── actions/rovoActions.ts
-│   └── services/
-│       ├── jira/jiraService.ts
-│       ├── confluence/confluenceService.ts
-│       ├── teamwork-graph/teamworkGraphService.ts
-│       ├── impact-engine/impactEngine.ts
-│       ├── risk-engine/riskEngine.ts
-│       ├── recommendations/recommendationEngine.ts
-│       ├── privacy/
-│       │   ├── privacyRegistry.ts
-│       │   ├── privacyScrubber.ts
-│       │   └── privacyService.ts
-│       ├── simulator/
-│       │   ├── whatIfCore.ts
-│       │   └── whatIfService.ts
-│       ├── change-watch/
-│       │   ├── changeDetection.ts
-│       │   ├── changeWatchService.ts
-│       │   └── watchService.ts
-│       ├── passport/
-│       │   ├── passportCore.ts
-│       │   └── passportService.ts
-│       └── release-readiness/
-│           ├── releaseReadinessCore.ts
-│           └── releaseReadinessService.ts
-├── static/ripplemap-ui/
-│   ├── package.json
-│   ├── vite.config.ts
-│   ├── index.html
-│   └── src/
-│       ├── main.tsx
-│       ├── App.tsx
-│       ├── styles/
-│       │   ├── global.css
-│       │   └── tokens.css
-│       ├── types/index.ts
-│       ├── demo/sampleOrg.ts
-│       ├── services/
-│       │   ├── bridgeClient.ts
-│       │   ├── changeWatchClient.ts
-│       │   ├── passportClient.ts
-│       │   ├── releaseReadinessClient.ts
-│       │   └── whatIfSimulatorClient.ts
-│       ├── components/
-│       │   ├── ConfirmTaskModal.tsx
-│       │   ├── DemoBanner.tsx
-│       │   ├── GuidedWalkthrough.tsx
-│       │   ├── NewReviewModal.tsx
-│       │   ├── NodeDetailsDrawer.tsx
-│       │   ├── RiskMeter.tsx
-│       │   ├── SidebarNav.tsx
-│       │   ├── StatusBadge.tsx
-│       │   └── TopBar.tsx
-│       ├── pages/
-│       │   ├── IntegrationsPage.tsx
-│       │   ├── IssuePanelView.tsx
-│       │   └── SettingsPage.tsx
-│       └── features/
-│           ├── activity/ActivityPage.tsx
-│           ├── change-watch/ChangeWatchPage.tsx
-│           ├── dashboard/OverviewPage.tsx
-│           ├── impact-explorer/
-│           │   ├── DependencyGraph.tsx
-│           │   └── ImpactExplorerPage.tsx
-│           ├── passports/ChangeReviewPassportsPage.tsx
-│           ├── readiness/ReleaseReadinessPage.tsx
-│           ├── risk-analysis/RiskAnalysisPage.tsx
-│           └── what-if/WhatIfSimulatorPage.tsx
-└── tests/
-    ├── change-watch/changeWatch.test.ts
-    ├── impact-engine/impactEngine.test.ts
-    ├── integration/endToEndScenario.test.ts
-    ├── passport/passport.test.ts
-    ├── privacy/privacyCompliance.test.ts
-    ├── recommendations/recommendationEngine.test.ts
-    ├── release-readiness/releaseReadiness.test.ts
-    ├── resolvers/validationAndFallback.test.ts
-    ├── risk-engine/riskEngine.test.ts
-    ├── services/integrationsAudit.test.ts
-    └── simulator/whatIfSimulator.test.ts
-```
+<details>
+<summary><strong>What RippleMap helps uncover</strong></summary>
+
+- A directly connected issue blocks the planned change.
+- Another project depends on the affected component.
+- A related Confluence specification may need review.
+- A high-priority issue has an incomplete change review.
+- A release contains unresolved dependencies.
+- Certain relationships are inferred rather than explicitly verified.
+
+</details>
+
+Instead of leaving the engineering team to connect these dots manually, RippleMap turns the available evidence into an explainable impact analysis and a prioritized set of next steps.
+
+**The goal is simple: understand the consequences before shipping the change.**
 
 ---
 
-## Deterministic Risk Scoring vs Evidence Confidence
+## What can RippleMap actually do?
 
-RippleMap does **not** use an LLM to guess risk numbers. Risk scores (`0–100`) are calculated deterministically in `riskEngine.ts` across six configurable factors (default weights summing to 100%):
+RippleMap is organized around four questions.
 
-| Factor | Default Weight |
+| Question | What RippleMap does |
+|---|---|
+| What could this change affect? | Discovers direct and multi-hop dependencies across engineering entities. |
+| Why is it connected? | Explains verified relationships separately from inferred signals. |
+| Who needs to know? | Identifies affected owners, project leads, component leads and teams. |
+| What should happen next? | Produces remediation recommendations, review records and release readiness assessments. |
+
+### Explore the Observatory
+
+#### 01. Engineering Pulse — The overview
+
+Your engineering landscape, without the noise.
+
+- Workspace-level engineering metrics.
+- High-risk dependencies and attention-needed reviews.
+- Change activity and risk trends.
+- Release outlook and priority queue.
+- Quick Jira issue lookup.
+- Guided walkthrough using the sample `PAY-104` scenario.
+
+#### 02. Impact Explorer — Follow the ripple
+
+An interactive dependency graph that helps teams understand how changes propagate.
+
+- Direct and indirect dependency paths.
+- Verified and inferred relationship filters.
+- Multi-hop graph traversal.
+- Shortest-path propagation highlighting.
+- Connected component analysis.
+- Evidence explanations and node inspection.
+- Clear distinction between observed relationships and inferred signals.
+
+#### 03. Release Readiness — Should this ship?
+
+A deterministic release decision centre that evaluates a Jira project and Fix Version.
+
+Its seven assessment dimensions cover:
+
+1. Issue completion.
+2. Dependency readiness.
+3. Risk assessment.
+4. Change Watch activity.
+5. Change Review Passport coverage.
+6. Documentation readiness.
+7. Team ownership and readiness.
+
+Every assessment produces a structured explanation of blockers, warnings, evidence coverage and recommended next steps.
+
+Possible outcomes:
+
+- `READY`
+- `AT_RISK`
+- `NOT_READY`
+- `INSUFFICIENT_DATA`
+
+Importantly, `READY` does not guarantee a successful production deployment.
+
+#### 04. Change Watch — Catch the ripple early
+
+Proactive monitoring of watched Jira issues and projects.
+
+- Event-driven monitoring through Forge triggers.
+- Newly detected dependency changes.
+- Risk score changes.
+- Watch subscriptions.
+- Attention-required notifications.
+- Change activity summaries.
+
+#### 05. Change Review Passports — Give important changes a paper trail
+
+Structured, traceable engineering review records.
+
+- Draft and review workflows.
+- Reviewer discussions and decisions.
+- Approval and verification states.
+- Evidence snapshots.
+- Staleness and reassessment tracking.
+- JSON and print exports.
+- Optional Confluence publishing.
+
+Supported states include `DRAFT`, `IN_REVIEW`, `CHANGES_REQUESTED`, `APPROVED`, `VERIFIED` and `ARCHIVED`.
+
+#### 06. What-if Simulator — Explore before committing
+
+Not every engineering decision needs to start with an actual Jira modification.
+
+Simulate hypothetical changes using existing issues, projects, components or dependencies.
+
+Compare baseline and hypothetical impact, inspect risk changes and save scenarios without modifying live Jira issues.
+
+#### 07. Risk & Dependencies — Make risk explainable
+
+A configurable, six-factor deterministic risk model evaluates engineering exposure.
+
+Default weights:
+
+| Risk factor | Weight |
 |---|---:|
 | Direct dependency impact | 30% |
 | Cross-team impact | 20% |
@@ -230,96 +174,564 @@ RippleMap does **not** use an LLM to guess risk numbers. Risk scores (`0–100`)
 | Documentation and review gaps | 10% |
 | Dependency staleness | 10% |
 
-**Application-defined Risk Levels**: `0–29` Low · `30–59` Medium · `60–79` High · `80–100` Critical.  
-**Evidence Confidence** (`Low`, `Medium`, `High`) is computed separately from risk severity so missing Confluence or Teamwork Graph data lowers confidence and records an explicit gap rather than inflating or fabricating risk.
+Risk severity and evidence confidence are evaluated separately.
+
+Missing information does not automatically become evidence of risk. Instead, RippleMap makes evidence gaps visible.
+
+#### 08. Activity & Integrations
+
+- Chronological engineering activity.
+- Review and monitoring events.
+- Remediation task history.
+- Jira and Confluence connection health.
+- Teamwork Graph availability.
+- Rovo and MCP integration status.
+- Transparent reporting of unavailable or unauthorized integrations.
+
+#### 09. Jira Issue Panel
+
+RippleMap also lives directly inside Jira issues.
+
+The contextual issue panel brings impact analysis, affected entities, risk insights and remediation actions closer to the developer's actual workflow.
 
 ---
 
-## Teamwork Graph, Forge Scopes & Confluence Publishing
+## Beyond a dashboard: Rovo + MCP
 
-### Teamwork Graph (`teamworkGraphService.ts`)
-Uses curated GraphQL queries via `api.asUser().requestTeamworkGraph(...)` (`atlassianUserInTeams`, `atlassianUserGoalsAndProjects`, `atlassianUserPullRequests`, `atlassianTeamMembers`)—never raw `cypherQuery`. Teamwork Graph is an Atlassian Preview feature; if a site lacks Preview enablement or admin consent, RippleMap reports `awaiting_authorization`, `partial`, or `unavailable` and continues operating using Jira data.
+RippleMap includes an Atlassian Rovo Agent, a dedicated `release-readiness` skill and a Forge MCP server.
 
-### Declared Forge OAuth Scopes (`manifest.yml`)
-- `read:jira-work` — Read Jira issues, links, components, versions, projects
-- `write:jira-work` — Create confirmed remediation Jira tasks and issue links
-- `read:jira-user` — Resolve Jira user context
-- `storage:app` — Persist reviews, Change Watch records, Passports, scenarios, privacy registry, and settings in `@forge/kvs`
-- `report:personal-data` — Report stored Atlassian `accountId` records to `privacy.reportPersonalData()` for Atlassian User Privacy compliance
-- `read:space:confluence`, `write:page:confluence`, `search:confluence`, & `read:confluence-content.summary` — Discover related Confluence specs, runbooks, and release docs, and publish Change Review Passports to Confluence
-- Teamwork Graph read-only scopes:
-  - `read:graph:issue:jira`
-  - `read:graph:user:atlassian`
-  - `read:graph:team:atlassian`
-  - `read:graph:page:confluence`
-  - `read:graph:goal:atlassian`
-  - `read:graph:project:atlassian`
-  - `read:graph:pull-request:external`
+The integration exposes 12 tools:
 
-See [`docs/PRIVACY_POLICY.md`](./docs/PRIVACY_POLICY.md) for the complete personal-data inventory, reporting cycle, `updated`/`closed` erasure guarantees, legacy migration rules, and `preUninstall` cleanup behavior.
+| Tool | Purpose |
+|---|---|
+| `analyze-change-impact` | Analyze the impact of a Jira issue. |
+| `get-impacted-entities` | Retrieve affected engineering entities. |
+| `find-affected-owners` | Identify affected owners and teams. |
+| `retrieve-related-documentation` | Discover related Confluence documentation. |
+| `generate-remediation-plan` | Generate prioritized remediation recommendations. |
+| `create-remediation-issue` | Create a confirmed Jira remediation task. |
+| `get-change-watch-alerts` | Retrieve monitoring alerts. |
+| `get-watch-subscriptions` | Inspect active watch subscriptions. |
+| `summarize-project-changes` | Summarize project-level changes. |
+| `get-release-issues` | Retrieve release-scoped Jira issues. |
+| `get-review-passport-status` | Inspect review and reassessment status. |
+| `calculate-release-readiness` | Run the deterministic release assessment. |
+
+The agent operates read-only by default.
+
+Creating a Jira remediation task requires an explicit user confirmation. RippleMap does not silently turn recommendations into Jira writes.
 
 ---
 
-## Local Setup, Verification & Forge Deployment
+## The engineering behind the intelligence
 
-### Local Development & Checks
+RippleMap deliberately separates deterministic engineering logic from AI-assisted interaction.
+
+### Deterministic risk engine
+
+Risk scores are calculated through configurable rules and weighted factors rather than generated by an LLM.
+
+### Evidence-aware dependency engine
+
+Relationships retain their provenance and semantics.
+
+Examples include:
+
+- `BLOCKS`
+- `DEPENDS_ON`
+- `DOCUMENTS`
+- `BELONGS_TO`
+
+Verified relationships and inferred signals are never presented as interchangeable facts.
+
+### Evidence confidence
+
+Evidence confidence is separate from risk severity.
+
+If Confluence or Teamwork Graph is unavailable, RippleMap reports the limitation instead of pretending that no related documentation or relationships exist.
+
+### Release governance
+
+The release engine evaluates seven dimensions, applies explicit blocking rules and reports evidence coverage.
+
+### Privacy-conscious storage
+
+RippleMap uses Forge storage and implements personal-data reporting, account lifecycle handling and uninstall cleanup.
+
+See [`docs/PRIVACY_POLICY.md`](docs/PRIVACY_POLICY.md) for the privacy implementation.
+
+---
+
+## Architecture & Technology
+
+RippleMap is built as an Atlassian Forge application with a React-based Custom UI.
+
+| Layer | Technology |
+|---|---|
+| Platform | Atlassian Forge |
+| Frontend | React 18, TypeScript |
+| UI bundling | Vite |
+| Backend | Node.js 24, TypeScript |
+| Forge APIs | `@forge/api`, `@forge/resolver`, `@forge/kvs` |
+| Jira integration | Jira REST APIs and Forge bridge |
+| Documentation | Confluence APIs and CQL |
+| Organizational context | Atlassian Teamwork Graph |
+| Agent capabilities | Atlassian Rovo |
+| Tool interoperability | Forge MCP |
+| Testing | Vitest |
+| Styling | Custom CSS design system |
+
+### Architecture at a glance
+
+```text
+                 RIPPLEMAP
+                     |
+          +----------+----------+
+          |                     |
+      CUSTOM UI              FORGE BACKEND
+   React + TypeScript       Node.js + TypeScript
+          |                     |
+          |                Forge Resolvers
+          |                     |
+          +----------+----------+
+                     |
+          +----------+----------+
+          |          |          |
+         Jira    Confluence  Teamwork Graph
+          |          |          |
+          +----------+----------+
+                     |
+           IMPACT & RISK ENGINES
+                     |
+          +----------+----------+
+          |          |          |
+      Change Watch  Passports  Release Readiness
+          |
+      Forge Triggers
+                     |
+              ROVO + MCP
+```
+
+---
+
+# Get RippleMap running
+
+There are two ways to experience RippleMap.
+
+**You can explore it immediately using Demo Mode, or install it into your own Atlassian environment to use Forge Live Mode.**
+
+You do not need a Jira developer environment just to explore the standalone demo.
+
+## Option A — Run locally in Demo Mode
+
+This is the easiest way to explore the product.
+
+### Prerequisites
+
+Install the following:
+
+| Requirement | Recommended version |
+|---|---|
+| Node.js | 24.x |
+| npm | Bundled with Node.js |
+| Git | Latest stable version |
+| Code editor | VS Code recommended |
+| Browser | Chrome, Edge or Firefox |
+
+### Step 1. Clone the repository
+
 ```bash
-# 1. Install backend and Custom UI dependencies
+git clone https://github.com/Priyamvada-19/RippleMap.git
+
+cd RippleMap
+```
+
+### Step 2. Install dependencies
+
+```bash
 npm run setup
+```
 
-# 2. Type-check backend and Custom UI TypeScript
-npm run typecheck
-npm --prefix static/ripplemap-ui exec -- tsc --noEmit
+This installs both:
 
-# 3. Build Custom UI production bundle (outputs to static/ripplemap-ui/dist)
-npm run build:ui
+- Root/backend dependencies.
+- React Custom UI dependencies.
 
-# 4. Run unit and mocked integration test suites (Vitest: 11 files, 52 tests)
-npm test
+### Step 3. Start the frontend
 
-# 5. Combined typecheck + UI build
-npm run build
-
-# 6. Preview Custom UI locally in isolated Demo Mode
+```bash
 npm run dev:ui
 ```
 
-### Forge CLI Deployment (Requires `@forge/cli@16.0.0+` & Node `^22.23.4 || ^24.22.1 || >=26.12.1`)
-`manifest.yml` already contains a registered `app.id` (`ari:cloud:ecosystem::app/95508662-bcc6-4247-80bc-addc8e23308f`). Only run `forge register` if cloning into a brand-new Atlassian Developer ownership context.
+Vite will display a local development URL, usually:
+
+```text
+http://localhost:5173
+```
+
+Open that URL in your browser.
+
+RippleMap detects that it is running outside the installed Forge runtime and uses its standalone Demo Mode.
+
+### Step 4. Explore the sample workspace
+
+The sample organization contains four projects:
+
+- `PAYMENTS`
+- `AUTH`
+- `CHECKOUT`
+- `PLATFORM`
+
+Start with the guided `PAY-104` walkthrough and explore the impact graph, risk analysis, release assessments, Change Watch and review workflows.
+
+**Demo Mode uses sample data. It does not modify your Jira, Confluence or live Forge storage.**
+
+### Step 5. Run the checks
+
+Open another terminal from the project root.
 
 ```bash
-# Authenticate and validate manifest
-forge login
-forge lint
+# Backend TypeScript typecheck
+npm run typecheck
 
-# Build UI bundle and deploy to Forge
+# Frontend TypeScript typecheck
+npm --prefix static/ripplemap-ui exec -- tsc --noEmit
+
+# Run tests
+npm test
+
+# Build the complete application
 npm run build
-forge deploy
-
-# Install (or upgrade after scope/module updates) on your Atlassian Cloud site
-forge install
-# or: forge install --upgrade
 ```
 
 ---
 
-## Demo Mode vs Live Mode
+## Option B — Connect RippleMap to your own Jira workspace
 
-- **Live Mode** runs inside Jira Cloud (`jira:globalPage` and `jira:issuePanel`) via `@forge/bridge` and Forge resolvers against live Jira, Confluence, Teamwork Graph, Change Watch triggers, and `@forge/kvs`. Unavailable sources remain explicitly distinguished from zero-count results.
-- **Demo Mode** runs automatically in standalone browser previews or when toggled via **Open Demo Workspace**, displaying a persistent **`DEMO WORKSPACE — SAMPLE DATA`** banner. It models a 4-project sample organization (`PAYMENTS`, `AUTH`, `CHECKOUT`, `PLATFORM`) anchored on **`PAY-104`**, **`Payment Platform v2.4`** (`NOT_READY`), and **`Payment Platform v2.3`** (`READY`). Demo Mode never writes to live Jira, Confluence, or `@forge/kvs`.
+Want to see the real engineering context?
+
+Install RippleMap into your own Atlassian developer environment.
+
+### Additional prerequisites
+
+- An Atlassian Cloud site with Jira.
+- Atlassian developer access and permission to install Forge apps.
+- Node.js 24.x.
+- Forge CLI (version 16.1.0 or later recommended).
+
+### Step 1. Install Forge CLI
+
+```bash
+npm install -g @forge/cli@latest
+```
+
+Verify:
+
+```bash
+forge --version
+```
+
+### Step 2. Authenticate
+
+```bash
+forge login
+```
+
+Complete the Atlassian authentication process in your browser.
+
+### Step 3. Validate the application
+
+From the RippleMap repository root:
+
+```bash
+forge lint
+```
+
+### Step 4. Build the application
+
+```bash
+npm run build
+```
+
+This compiles the backend and builds the frontend bundle into:
+
+```text
+static/ripplemap-ui/dist
+```
+
+### Step 5. Deploy to development
+
+```bash
+forge deploy --environment development
+```
+
+If Forge reports that a major version approval is required because of a scope modification, review the requested scopes and acknowledge the applicable approval before continuing.
+
+### Step 6. Install RippleMap into Jira
+
+Replace the example domain with your own Atlassian Cloud site:
+
+```bash
+forge install --site YOUR-SITE.atlassian.net --product Jira --environment development
+```
+
+Follow the permission and installation prompts.
+
+### Step 7. Upgrade after scope changes
+
+If you add or change Forge permissions or modules, run:
+
+```bash
+forge install --upgrade --site YOUR-SITE.atlassian.net --product Jira --environment development
+```
+
+If you use Confluence integrations, install or upgrade the Confluence product installation as appropriate:
+
+```bash
+forge install --upgrade --site YOUR-SITE.atlassian.net --product Confluence --environment development
+```
+
+Confluence is optional. Jira remains the required product.
+
+### Step 8. Open RippleMap in Jira
+
+Navigate to Jira → Apps → RippleMap.
+
+You can also access the contextual RippleMap Issue Panel inside supported Jira issues.
+
+### Step 9. Use Forge Tunnel for local backend development
+
+When changing backend code and testing it against your installed development app:
+
+```bash
+forge tunnel --environment development
+```
+
+Keep the terminal running while testing.
+
+The tunnel redirects supported Forge requests from your installed development environment to your local code.
+
+When you finish, press `Ctrl + C`.
 
 ---
 
-## Implementation Status & Known Limitations
+## Demo Mode vs Forge Live Mode
 
-| Area | Implemented & Locally Verified | Live Atlassian Cloud Status |
+One application. Two different environments. No pretend connections.
+
+| Capability | Local Demo Mode | Forge Live Mode |
 |---|---|---|
-| Backend Engines, Resolvers & `@forge/kvs` Store | Implemented + 52 Vitest unit/mocked tests passing | Pending live `forge deploy` / `forge install` |
-| Forge User Privacy Compliance (`report:personal-data`, `scheduledTrigger`, `preUninstall`) | Implemented + mocked cycle, batching (`>90`), `updated`/`closed`, legacy & `preUninstall` tests passing | Pending live `forge lint`, scheduled trigger execution & `preUninstall` verification |
-| Custom UI (9 primary pages + Settings + Issue Panel) | Built cleanly via Vite (`npm run build:ui`) | Pending live Jira Cloud site verification |
-| Jira REST v3 & Event Trigger (`change-watch-trigger`) | Implemented + mocked trigger/API tests passing | Pending live Jira issue mutation & link tests |
-| Confluence CQL Search & Passport Publishing | Implemented + mocked tests passing (`write:page:confluence` / `read:space:confluence` declared) | Pending live Confluence tenant test |
-| Teamwork Graph Curated Queries (`read:graph:*`) | Implemented + mocked 401/403/partial fallback tested | Pending Preview-enabled Cloud tenant test |
-| Rovo Agent (`release-readiness` skill) & `rovo:mcp` | Declared in `manifest.yml` + 12 action handlers unit tested | Pending live Rovo-enabled Cloud site test; `forge lint` not yet run in container (`forge` CLI unavailable here) |
+| Application UI | Yes | Yes |
+| Sample engineering organization | Yes | Available as demo workspace |
+| Real Jira issue access | No | Yes, when authorised |
+| Real Jira dependency analysis | No | Yes |
+| Confluence integration | Sample/demo context | When installed and authorised |
+| Teamwork Graph | Sample/demo context | Subject to availability and authorisation |
+| Forge storage | No live workspace writes | Yes |
+| Jira remediation writes | No | Only after explicit confirmation |
 
-> **Note on Integrations page copy**: `IntegrationsPage.tsx` currently mentions `6` actions / `5` read-only tools in its static description card while `manifest.yml`, backend probes, and Demo metadata expose the full **12 actions / 12 MCP tools** and the **`release-readiness`** skill.
+### How does RippleMap choose the environment?
+
+RippleMap detects whether it is running inside an installed Jira Forge runtime.
+
+- **Local Preview Mode:** Standalone browser execution with sample data.
+- **Forge Live Mode:** Runs inside Jira using the Forge bridge and backend resolvers.
+- **Forge Connection Error:** Shows an honest connection error if the installed Forge environment cannot be reached.
+
+Live Mode is not artificially enabled in a standalone browser.
+
+### Important: Google AI Studio, GitHub and Jira are different
+
+The three environments serve different purposes.
+
+| Environment | What it represents |
+|---|---|
+| Google AI Studio | Development and UI iteration workspace |
+| GitHub | Version-controlled source code and project distribution |
+| Jira | Installed Forge application and its authorised live runtime |
+
+Changes made in Google AI Studio do not automatically appear in GitHub or Jira unless you sync or push those changes and deploy the updated Forge application.
+
+**If someone clones this GitHub repository, they receive the latest committed RippleMap code, not your private Jira workspace or your Google AI Studio session.**
+
+They can explore the application locally in Demo Mode.
+
+To use Live Mode, they must install their own copy into an authorised Atlassian environment and grant the required permissions.
+
+No personal Jira credentials or workspace data are included as a substitute for their own authorisation.
+
+---
+
+## Configuration & Permissions
+
+RippleMap declares its required Forge permissions in `manifest.yml`.
+
+Key scopes include:
+
+- `read:jira-work`
+- `write:jira-work`
+- `read:jira-user`
+- `storage:app`
+- `report:personal-data`
+- `read:space:confluence`
+- `write:page:confluence`
+- `search:confluence`
+- `read:confluence-content.summary`
+
+Teamwork Graph scopes are also declared for supported organizational context.
+
+Some capabilities depend on the Atlassian site's product availability, feature access, administrator consent and user permissions.
+
+An unavailable integration is reported transparently rather than being represented as connected.
+
+---
+
+## Project Structure
+
+```text
+RippleMap/
+│
+├── manifest.yml
+├── package.json
+├── tsconfig.json
+├── vitest.config.ts
+│
+├── src/
+│   ├── index.ts
+│   ├── models/
+│   ├── storage/
+│   ├── resolvers/
+│   ├── actions/
+│   └── services/
+│       ├── jira/
+│       ├── confluence/
+│       ├── teamwork-graph/
+│       ├── impact-engine/
+│       ├── risk-engine/
+│       ├── recommendations/
+│       ├── simulator/
+│       ├── change-watch/
+│       ├── passport/
+│       ├── release-readiness/
+│       └── privacy/
+│
+├── static/
+│   └── ripplemap-ui/
+│       ├── index.html
+│       ├── package.json
+│       └── src/
+│           ├── main.tsx
+│           ├── App.tsx
+│           ├── components/
+│           ├── features/
+│           ├── pages/
+│           ├── services/
+│           ├── styles/
+│           └── demo/
+│
+├── resources/
+│   └── rovo-agent-prompt.md
+│
+├── skills/
+│   └── release-readiness/
+│       └── SKILL.md
+│
+├── docs/
+│   ├── DEMO_SCRIPT.md
+│   ├── PRIVACY_POLICY.md
+│   └── SUBMISSION_CHECKLIST.md
+│
+└── tests/
+    ├── change-watch/
+    ├── impact-engine/
+    ├── integration/
+    ├── passport/
+    ├── privacy/
+    ├── recommendations/
+    ├── release-readiness/
+    ├── resolvers/
+    ├── risk-engine/
+    ├── services/
+    └── simulator/
+```
+
+---
+
+## Engineering Principles
+
+RippleMap is built around a few non-negotiable principles:
+
+**Evidence over assumptions.** Verified relationships and inferred signals must remain distinguishable.
+
+**Deterministic risk over invented certainty.** Risk scores come from explicit rules, not arbitrary AI-generated numbers.
+
+**Read-only by default.** Recommendations do not become Jira writes without explicit confirmation.
+
+**Transparency over fake integrations.** Missing permissions and unavailable services are reported honestly.
+
+**Privacy by design.** Personal-data handling and app lifecycle cleanup are part of the architecture, not an afterthought.
+
+---
+
+## Testing & Verification
+
+The repository includes Vitest unit and integration-style tests covering:
+
+- Dependency propagation.
+- Risk scoring.
+- Release readiness.
+- Change Watch.
+- Change Review Passports.
+- What-if simulations.
+- Resolver validation and fallback.
+- Privacy compliance.
+- Integration availability.
+
+Run:
+
+```bash
+npm test
+npm run typecheck
+npm run build
+forge lint
+```
+
+These commands verify different parts of the project. Live integration behaviour should additionally be tested inside an appropriately configured Atlassian environment.
+
+---
+
+## Current Limitations
+
+Some capabilities depend on the destination Atlassian environment.
+
+- Teamwork Graph access depends on feature availability and authorisation.
+- Confluence functionality requires the relevant Confluence installation and permissions.
+- Rovo features require a compatible Rovo-enabled environment.
+- MCP availability depends on the supported Atlassian integration environment.
+- Live Jira data is not available in standalone Demo Mode.
+
+These are environment-dependent capabilities, not reasons to fabricate successful connection states.
+
+---
+
+## Built for Atlassian Codegeist 2026
+
+RippleMap explores a simple but consequential engineering idea:
+
+**A change is never just a change to one issue. It is a decision that can travel across an entire engineering organization.**
+
+By connecting impact analysis, explainable risk, proactive monitoring, engineering reviews and release governance, RippleMap aims to help teams make those decisions with better context.
+
+If you explore one thing, start with the `PAY-104` walkthrough.
+
+Follow the connections. Inspect the evidence. See what changes when one issue changes.
+
+That's the ripple.
+
+---
+
+**Repository:** https://github.com/Priyamvada-19/RippleMap
+
+**Built by:** Priyamvada Kumar
+
+*Every engineering change leaves a ripple. RippleMap helps you see where it travels.*
