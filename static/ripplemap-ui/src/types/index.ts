@@ -31,7 +31,8 @@ export type IntegrationHealthState =
   | 'partial'
   | 'awaiting_authorization'
   | 'unavailable'
-  | 'manifest_configured';
+  | 'manifest_configured'
+  | 'not_connected';
 
 export interface IntegrationStatus {
   id: 'jira' | 'confluence' | 'teamwork_graph' | 'rovo_agent' | 'rovo_mcp';

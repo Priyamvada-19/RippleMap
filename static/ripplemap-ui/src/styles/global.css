@@ -492,6 +492,37 @@ a:hover {
   white-space: nowrap;
 }
 
+/* Subtle Informational Local Preview Ribbon (Non-Error) */
+.rm-preview-bar {
+  background: linear-gradient(90deg, rgba(101, 207, 203, 0.11) 0%, rgba(15, 23, 22, 0.78) 52%, rgba(87, 197, 160, 0.08) 100%);
+  backdrop-filter: var(--rm-blur-sm);
+  -webkit-backdrop-filter: var(--rm-blur-sm);
+  color: var(--rm-text);
+  border-bottom: 1px solid rgba(101, 207, 203, 0.24);
+  padding: 8px 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 12.5px;
+}
+
+.rm-preview-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--rm-font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  background: rgba(101, 207, 203, 0.14);
+  border: 1px solid rgba(101, 207, 203, 0.36);
+  color: #9CE6E3;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
 /* Connected Glass Top Masthead */
 .rm-topbar {
   background: rgba(16, 25, 24, 0.54);
@@ -574,6 +605,18 @@ a:hover {
   color: #9CE6E3;
   border-color: rgba(101, 207, 203, 0.38);
   background: rgba(101, 207, 203, 0.13);
+}
+
+.rm-mode-indicator.preview {
+  color: #B4E5E2;
+  border-color: rgba(101, 207, 203, 0.3);
+  background: rgba(101, 207, 203, 0.09);
+}
+
+.rm-mode-indicator.error {
+  color: #F9B8B3;
+  border-color: rgba(239, 118, 110, 0.44);
+  background: rgba(224, 92, 85, 0.16);
 }
 
 .rm-status-dot {
@@ -1869,6 +1912,7 @@ input[type="range"] {
   .rm-sidebar,
   .rm-topbar,
   .rm-demo-bar,
+  .rm-preview-bar,
   .rm-walkthrough,
   .rm-toast-stack,
   .rm-no-print {

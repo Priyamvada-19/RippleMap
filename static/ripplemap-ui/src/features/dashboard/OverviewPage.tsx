@@ -13,6 +13,10 @@ import {
 import { RippleMark } from '../../components/RippleMark';
 import { RiskBadge } from '../../components/StatusBadge';
 import { lookupLiveIssue } from '../../services/bridgeClient';
+import {
+  resolveHeroStatusCopy,
+  type AppRuntimeState,
+} from '../../services/environmentState';
 import type {
   ActivityEvent,
   AnalysisHistoryItem,
@@ -26,6 +30,7 @@ import type {
 
 interface OverviewPageProps {
   mode: 'live' | 'demo';
+  runtimeState?: AppRuntimeState;
   workspaceLabel: string;
   lastRefreshedAt?: string;
   integrations: IntegrationStatus[];
@@ -45,6 +50,7 @@ interface OverviewPageProps {
 
 export const OverviewPage: React.FC<OverviewPageProps> = ({
   mode,
+  runtimeState,
   workspaceLabel,
   lastRefreshedAt,
   integrations,
@@ -75,7 +81,14 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   const [showHowItWorks, setShowHowItWorks] = useState(false);
 
   const jiraStatus = integrations.find((i) => i.id === 'jira');
-  const jiraConnected = jiraStatus?.status === 'connected';
+  const effectiveRuntime: AppRuntimeState =
+    runtimeState ?? (mode === 'live' ? 'forge_live' : 'local_preview');
+  const heroStatus = resolveHeroStatusCopy({
+    runtimeState: effectiveRuntime,
+    mode,
+    jiraStatus: jiraStatus?.status,
+  });
+  const jiraConnected = heroStatus.isJiraConnected;
   const liveDataUnavailable = mode === 'live' && Boolean(issuesError) && !jiraConnected;
 
   const projects = useMemo(
@@ -309,34 +322,51 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
               <span
                 className="rm-status-dot"
                 style={{
-                  background: jiraConnected ? 'var(--rm-success)' : 'var(--rm-warning)',
-                  boxShadow: jiraConnected
-                    ? '0 0 8px rgba(87, 197, 160, 0.7)'
-                    : '0 0 8px rgba(231, 172, 104, 0.6)',
+                  background:
+                    heroStatus.tone === 'connected'
+                      ? 'var(--rm-success)'
+                      : heroStatus.tone === 'danger'
+                        ? 'var(--rm-danger)'
+                        : heroStatus.tone === 'warning'
+                          ? 'var(--rm-warning)'
+                          : 'var(--rm-turquoise)',
+                  boxShadow:
+                    heroStatus.tone === 'connected'
+                      ? '0 0 8px rgba(87, 197, 160, 0.7)'
+                      : heroStatus.tone === 'danger'
+                        ? '0 0 8px rgba(239, 118, 110, 0.65)'
+                        : '0 0 8px rgba(101, 207, 203, 0.55)',
                 }}
               />
-              <span>{workspaceLabel}</span>
-              <span>·</span>
-              <span>
-                Jira{' '}
-                <strong
-                  style={{
-                    color: jiraConnected ? 'var(--rm-success)' : 'var(--rm-warning)',
-                    fontWeight: 600,
-                  }}
-                >
-                  {jiraConnected
-                    ? 'Connected'
-                    : jiraStatus?.status === 'awaiting_authorization'
-                      ? 'Permission missing'
-                      : 'Unavailable'}
-                </strong>
-              </span>
+              {effectiveRuntime === 'local_preview' || mode === 'demo' ? (
+                <span style={{ color: 'var(--rm-text-secondary)', fontWeight: 600 }}>
+                  {heroStatus.text}
+                </span>
+              ) : (
+                <>
+                  <span>{workspaceLabel}</span>
+                  <span>·</span>
+                  <strong
+                    style={{
+                      color:
+                        heroStatus.tone === 'connected'
+                          ? 'var(--rm-success)'
+                          : heroStatus.tone === 'danger'
+                            ? 'var(--rm-danger)'
+                            : 'var(--rm-warning)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {heroStatus.text}
+                  </strong>
+                </>
+              )}
               {lastRefreshedAt && (
                 <>
                   <span>·</span>
                   <span>
-                    Updated {new Date(lastRefreshedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {mode === 'demo' ? 'Sample snapshot' : 'Updated'}{' '}
+                    {new Date(lastRefreshedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </>
               )}
@@ -688,7 +718,17 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
       {mode === 'live' && history.length === 0 ? (
         <section className="rm-card" style={{ padding: 24 }}>
           <h3 className="rm-editorial-heading" style={{ marginBottom: 8 }}>
-            Workspace connected. Run your first <em>evidence-backed</em> review.
+            {jiraConnected ? (
+              <>
+                Workspace connected. Run your first <em>evidence-backed</em> review.
+              </>
+            ) : (
+              <>
+                {jiraStatus?.status === 'awaiting_authorization'
+                  ? 'Jira authorization required before live reviews.'
+                  : 'Jira connection unavailable in this session.'}
+              </>
+            )}
           </h3>
           <p className="rm-editorial-lead" style={{ marginBottom: 20 }}>
             No live impact reviews have been saved yet. RippleMap never fabricates live metrics — enter a Jira issue key above or explore the isolated PAY-104 sample organization.

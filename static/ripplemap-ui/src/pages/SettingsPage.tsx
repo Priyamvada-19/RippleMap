@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Save, Trash2 } from 'lucide-react';
 import type { DashboardPage, SettingsConfig } from '../types';
+import {
+  LOCAL_PREVIEW_LIVE_DISABLED_TOOLTIP,
+  type AppRuntimeState,
+} from '../services/environmentState';
 
 interface SettingsPageProps {
   mode: 'live' | 'demo';
   inForgeRuntime: boolean;
+  runtimeState?: AppRuntimeState;
   settings: SettingsConfig;
   onToggleMode: () => void;
   onSaveSettings: (next: SettingsConfig) => Promise<void>;
@@ -15,12 +20,15 @@ interface SettingsPageProps {
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   mode,
   inForgeRuntime,
+  runtimeState,
   settings,
   onToggleMode,
   onSaveSettings,
   onClearCache,
   onNavigate,
 }) => {
+  const canSwitchToLive = inForgeRuntime && runtimeState !== 'forge_error';
+  const liveToggleDisabled = mode === 'demo' && !canSwitchToLive;
   const [draft, setDraft] = useState<SettingsConfig>(settings);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -64,8 +72,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       <section className="rm-card">
         <div className="rm-card-header">
           <h2 className="rm-editorial-heading">Workspace Operating Mode</h2>
-          <span className={`rm-badge ${mode === 'demo' ? 'rm-badge-primary' : 'rm-badge-low'}`}>
-            {mode === 'demo' ? 'DEMO WORKSPACE — SAMPLE DATA' : 'LIVE ATLASSIAN WORKSPACE'}
+          <span className={`rm-badge ${mode === 'demo' ? 'rm-badge-cobalt' : 'rm-badge-low'}`}>
+            {runtimeState === 'local_preview'
+              ? 'LOCAL PREVIEW — SAMPLE DATA'
+              : mode === 'demo'
+                ? 'DEMO WORKSPACE — SAMPLE DATA'
+                : 'LIVE ATLASSIAN WORKSPACE'}
           </span>
         </div>
         <div className="rm-flex-between" style={{ flexWrap: 'wrap', gap: 12 }}>
@@ -73,20 +85,40 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div style={{ fontSize: 13, marginBottom: 4 }}>
               Atlassian Forge Bridge:{' '}
               <strong>
-                {inForgeRuntime ? 'Active (inside Jira Cloud)' : 'Not detected (local preview)'}
+                {runtimeState === 'forge_error'
+                  ? 'Host detected — connection error'
+                  : inForgeRuntime
+                    ? 'Active (inside Jira Cloud)'
+                    : 'Not detected (local preview)'}
               </strong>
             </div>
             <div className="rm-muted" style={{ fontSize: 12.5 }}>
-              Demo Mode uses a deterministic sample organization (PAY-104) and is strictly isolated from Live Mode storage and Jira APIs.
+              {liveToggleDisabled
+                ? 'Local Preview uses isolated sample engineering data (PAY-104). Open RippleMap inside an installed Jira Forge app to switch to Live Mode.'
+                : 'Demo Mode uses a deterministic sample organization (PAY-104) and is strictly isolated from Live Mode storage and Jira APIs.'}
             </div>
           </div>
           <div className="rm-flex-center" style={{ flexWrap: 'wrap' }}>
             <button type="button" className="rm-btn" onClick={() => onNavigate('integrations')}>
               View Integrations <ArrowRight size={13} />
             </button>
-            <button type="button" className="rm-btn" onClick={onToggleMode}>
-              {mode === 'demo' ? 'Switch to Live Mode' : 'Open Demo Workspace'}
-            </button>
+            <span title={liveToggleDisabled ? LOCAL_PREVIEW_LIVE_DISABLED_TOOLTIP : undefined}>
+              <button
+                type="button"
+                className="rm-btn"
+                disabled={liveToggleDisabled}
+                title={liveToggleDisabled ? LOCAL_PREVIEW_LIVE_DISABLED_TOOLTIP : undefined}
+                onClick={() => {
+                  if (!liveToggleDisabled) onToggleMode();
+                }}
+              >
+                {mode === 'demo'
+                  ? liveToggleDisabled
+                    ? 'Live Mode (Jira only)'
+                    : 'Switch to Live Mode'
+                  : 'Open Demo Workspace'}
+              </button>
+            </span>
             <button type="button" className="rm-btn" onClick={onClearCache}>
               <Trash2 size={14} /> Clear Review Cache
             </button>

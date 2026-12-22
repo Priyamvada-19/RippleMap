@@ -128,6 +128,14 @@ export const HealthBadge: React.FC<{ status: IntegrationHealthState }> = ({ stat
       </span>
     );
   }
+  if (status === 'not_connected') {
+    return (
+      <span className="rm-badge rm-badge-neutral">
+        <Clock size={11} aria-hidden="true" />
+        <span>Not connected</span>
+      </span>
+    );
+  }
   return (
     <span className="rm-badge rm-badge-critical">
       <AlertTriangle size={11} aria-hidden="true" />

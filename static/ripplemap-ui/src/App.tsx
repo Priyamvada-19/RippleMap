@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { ConfirmTaskModal } from './components/ConfirmTaskModal';
 import { DemoBanner } from './components/DemoBanner';
+import { ForgeConnectionErrorScreen } from './components/ForgeConnectionErrorScreen';
 import { DEMO_WALKTHROUGH_STEPS, GuidedWalkthrough } from './components/GuidedWalkthrough';
 import { NewReviewModal } from './components/NewReviewModal';
 import { SidebarNav } from './components/SidebarNav';
@@ -69,6 +70,13 @@ import {
   type ForgeContextInfo,
 } from './services/bridgeClient';
 import {
+  canSwitchToLiveMode,
+  classifyForgeError,
+  deriveAppRuntimeState,
+  resolveWorkspaceLabel,
+  type ForgeErrorCategory,
+} from './services/environmentState';
+import {
   applyDemoJiraEventSimulation,
   createDemoWatchSubscription,
   type DemoChangeEventPreset,
@@ -122,8 +130,15 @@ interface ToastItem {
 export const App: React.FC = () => {
   const [forgeCtx, setForgeCtx] = useState<ForgeContextInfo>({
     inForgeRuntime: false,
+    runtimeState: 'local_preview',
+    bridgeHostDetected: false,
     isIssuePanel: false,
   });
+  const [bootstrapError, setBootstrapError] = useState<{
+    category: ForgeErrorCategory;
+    message: string;
+  } | null>(null);
+  const [isRetryingConnection, setIsRetryingConnection] = useState(false);
   const [bootstrapped, setBootstrapped] = useState(false);
   const [mode, setMode] = useState<'live' | 'demo'>('demo');
   const [activePage, setActivePage] = useState<DashboardPage>('overview');
@@ -291,8 +306,12 @@ export const App: React.FC = () => {
     }
   };
 
-  const loadLiveBootstrap = async (ctx: ForgeContextInfo) => {
+  const loadLiveBootstrap = async (ctx: ForgeContextInfo, isInitial = false): Promise<boolean> => {
     setIsRefreshing(true);
+    setAnalysisError(null);
+    if (isInitial) {
+      setBootstrapError(null);
+    }
     try {
       const [data, savedScenarios, cwData, passportData, isRovo] = await Promise.all([
         fetchDashboardBootstrap(),
@@ -313,6 +332,7 @@ export const App: React.FC = () => {
       if (cwData) setLiveChangeWatch(cwData);
       if (passportData) setLivePassportsData(passportData);
       setLastRefreshedAt(data.lastRefreshedAt || new Date().toISOString());
+      setBootstrapError(null);
 
       void loadLiveReleaseScope();
 
@@ -330,32 +350,85 @@ export const App: React.FC = () => {
           setIsAnalyzing(false);
         }
       }
+      return true;
     } catch (err) {
-      setAnalysisError(err instanceof Error ? err.message : 'Failed to load workspace data');
+      const message =
+        err instanceof Error ? err.message : 'Failed to load workspace data from Atlassian Forge.';
+      const category = classifyForgeError(err, 'bootstrap');
+      if (isInitial || liveIntegrations.length === 0) {
+        setBootstrapError({ category, message });
+      } else {
+        setAnalysisError(message);
+      }
+      return false;
     } finally {
       setIsRefreshing(false);
     }
   };
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
+  const initializeEnvironment = async (isActiveCheck: () => boolean = () => true) => {
+    try {
       const ctx = await detectForgeContext();
-      if (!active) return;
+      if (!isActiveCheck()) return;
       setForgeCtx(ctx);
-      if (ctx.inForgeRuntime) {
+
+      if (ctx.runtimeState === 'forge_live' && ctx.inForgeRuntime) {
+        setBootstrapError(null);
         setMode('live');
-        await loadLiveBootstrap(ctx);
+        await loadLiveBootstrap(ctx, true);
+      } else if (ctx.runtimeState === 'forge_error') {
+        setMode('live');
+        setBootstrapError({
+          category: ctx.errorCategory || 'bridge_init',
+          message:
+            ctx.errorMessage ||
+            'Atlassian Forge host was detected, but bridge initialization failed.',
+        });
       } else {
+        setBootstrapError(null);
         setMode('demo');
         setLastRefreshedAt('2026-12-06T18:30:00Z');
       }
-      if (active) setBootstrapped(true);
-    })();
+    } catch (err) {
+      if (!isActiveCheck()) return;
+      setBootstrapError({
+        category: classifyForgeError(err, 'bridge'),
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unexpected error during application startup.',
+      });
+    } finally {
+      if (isActiveCheck()) setBootstrapped(true);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    void initializeEnvironment(() => active);
     return () => {
       active = false;
     };
   }, []);
+
+  const handleRetryConnection = async () => {
+    setIsRetryingConnection(true);
+    setBootstrapError(null);
+    setAnalysisError(null);
+    try {
+      await initializeEnvironment();
+    } finally {
+      setIsRetryingConnection(false);
+    }
+  };
+
+  const handleExploreDemoFromError = () => {
+    setBootstrapError(null);
+    setAnalysisError(null);
+    setMode('demo');
+    setDemoSelectedKey('PAY-104');
+    setLastRefreshedAt('2026-12-06T18:30:00Z');
+  };
 
   const currentIssues = mode === 'demo' ? DEMO_ISSUES : liveIssues;
   const currentHistory = mode === 'demo' ? demoHistory : liveHistory;
@@ -375,16 +448,14 @@ export const App: React.FC = () => {
       ? currentSimResult.baselineAnalysis
       : currentAnalysis;
 
-  const workspaceLabel = (() => {
-    if (mode === 'demo') return 'Sample Org (Demo)';
-    const rawUrl = liveSiteBaseUrl || forgeCtx.siteUrl;
-    if (!rawUrl) return 'Atlassian Cloud';
-    try {
-      return new URL(rawUrl).hostname;
-    } catch {
-      return rawUrl;
-    }
-  })();
+  const runtimeState = deriveAppRuntimeState(forgeCtx, bootstrapError);
+
+  const workspaceLabel = resolveWorkspaceLabel({
+    runtimeState,
+    mode,
+    liveSiteBaseUrl,
+    siteUrl: forgeCtx.siteUrl,
+  });
 
   const userLabel =
     mode === 'demo'
@@ -585,18 +656,16 @@ export const App: React.FC = () => {
   const handleToggleMode = async () => {
     setAnalysisError(null);
     if (mode === 'demo') {
-      if (!forgeCtx.inForgeRuntime) {
-        setAnalysisError(
-          'Live Mode requires running inside Atlassian Jira via Forge. Remaining in Demo Mode in local browser preview.'
-        );
+      if (!canSwitchToLiveMode(forgeCtx)) {
+        // Mode switch is disabled in Local Preview; guard defensively without showing an error banner.
         return;
       }
       setWalkthroughActive(false);
+      setBootstrapError(null);
       setMode('live');
-      if (liveIntegrations.length === 0) {
-        await loadLiveBootstrap(forgeCtx);
-      }
+      await loadLiveBootstrap(forgeCtx, true);
     } else {
+      setBootstrapError(null);
       setMode('demo');
       setDemoSelectedKey('PAY-104');
     }
@@ -1381,10 +1450,29 @@ export const App: React.FC = () => {
 
   if (!bootstrapped) {
     return (
-      <div style={{ padding: 32, maxWidth: 960, margin: '0 auto' }}>
-        <div className="rm-skeleton" style={{ height: 24, width: 220, marginBottom: 14 }} />
-        <div className="rm-skeleton" style={{ height: 140, width: '100%' }} />
+      <div className="rm-shell" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', padding: 32 }}>
+        <div style={{ width: '100%', maxWidth: 680 }}>
+          <div className="rm-skeleton" style={{ height: 22, width: 220, marginBottom: 14 }} />
+          <div className="rm-skeleton" style={{ height: 140, width: '100%' }} />
+        </div>
       </div>
+    );
+  }
+
+  if (runtimeState === 'forge_error' && mode === 'live') {
+    return (
+      <ForgeConnectionErrorScreen
+        category={bootstrapError?.category || forgeCtx.errorCategory || 'bridge_init'}
+        errorMessage={
+          bootstrapError?.message ||
+          forgeCtx.errorMessage ||
+          'Unable to connect to the Atlassian Forge runtime.'
+        }
+        isRetrying={isRetryingConnection || isRefreshing}
+        isIssuePanel={forgeCtx.isIssuePanel}
+        onRetry={() => void handleRetryConnection()}
+        onExploreDemo={handleExploreDemoFromError}
+      />
     );
   }
 
@@ -1394,6 +1482,7 @@ export const App: React.FC = () => {
         {mode === 'demo' && (
           <DemoBanner
             inForgeRuntime={forgeCtx.inForgeRuntime}
+            runtimeState={runtimeState}
             walkthroughActive={false}
             onStartWalkthrough={handleExploreSample}
             onResetDemo={handleResetDemo}
@@ -1403,6 +1492,7 @@ export const App: React.FC = () => {
         <IssuePanelView
           issueKey={currentSelectedKey}
           mode={mode}
+          inForgeRuntime={canSwitchToLiveMode(forgeCtx)}
           analysis={currentAnalysis}
           isAnalyzing={isAnalyzing}
           error={analysisError}
@@ -1446,6 +1536,8 @@ export const App: React.FC = () => {
         activePage={activePage}
         onSelectPage={(p) => handleNavigate(p)}
         mode={mode}
+        inForgeRuntime={forgeCtx.inForgeRuntime}
+        runtimeState={runtimeState}
         workspaceLabel={workspaceLabel}
         userLabel={userLabel}
         changeWatchUnreadCount={currentChangeWatch.metrics.pendingReviews}
@@ -1460,6 +1552,7 @@ export const App: React.FC = () => {
         {mode === 'demo' && (
           <DemoBanner
             inForgeRuntime={forgeCtx.inForgeRuntime}
+            runtimeState={runtimeState}
             walkthroughActive={walkthroughActive}
             onStartWalkthrough={() => {
               setWalkthroughActive(true);
@@ -1474,6 +1567,7 @@ export const App: React.FC = () => {
           activePage={activePage}
           workspaceLabel={workspaceLabel}
           mode={mode}
+          runtimeState={runtimeState}
           isRefreshing={isRefreshing}
           onRefresh={handleRefresh}
           onOpenNewReview={() => setShowNewReviewModal(true)}
@@ -1501,6 +1595,7 @@ export const App: React.FC = () => {
           {activePage === 'overview' && (
             <OverviewPage
               mode={mode}
+              runtimeState={runtimeState}
               workspaceLabel={workspaceLabel}
               lastRefreshedAt={lastRefreshedAt}
               integrations={currentIntegrations}
@@ -1743,6 +1838,7 @@ export const App: React.FC = () => {
           {activePage === 'integrations' && (
             <IntegrationsPage
               mode={mode}
+              runtimeState={runtimeState}
               integrations={currentIntegrations}
               isRefreshing={isRefreshing}
               error={analysisError}
@@ -1754,6 +1850,7 @@ export const App: React.FC = () => {
             <SettingsPage
               mode={mode}
               inForgeRuntime={forgeCtx.inForgeRuntime}
+              runtimeState={runtimeState}
               settings={currentSettings}
               onToggleMode={handleToggleMode}
               onSaveSettings={handleSaveSettings}

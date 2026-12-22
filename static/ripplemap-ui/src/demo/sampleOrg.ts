@@ -39,24 +39,27 @@ export const DEMO_INTEGRATIONS: IntegrationStatus[] = [
   {
     id: 'jira',
     name: 'Jira Cloud REST API',
-    status: 'connected',
-    detail: 'DEMO WORKSPACE — Simulated Jira projects: PAYMENTS, AUTH, CHECKOUT, PLATFORM.',
+    status: 'not_connected',
+    detail:
+      'LOCAL PREVIEW / DEMO — Not connected to Jira Cloud. Sample projects (PAYMENTS, AUTH, CHECKOUT, PLATFORM) are simulated locally.',
     lastCheckedAt: '2026-12-06T18:30:00Z',
     scopesRequired: ['read:jira-work', 'write:jira-work', 'read:jira-user'],
   },
   {
     id: 'confluence',
     name: 'Confluence Cloud REST API',
-    status: 'connected',
-    detail: 'DEMO WORKSPACE — Simulated Confluence pages for API specs and runbooks.',
+    status: 'not_connected',
+    detail:
+      'LOCAL PREVIEW / DEMO — Not connected to Confluence Cloud. API specs and runbooks are sample data only.',
     lastCheckedAt: '2026-12-06T18:30:00Z',
     scopesRequired: ['search:confluence', 'read:confluence-content.summary'],
   },
   {
     id: 'teamwork_graph',
     name: 'Atlassian Teamwork Graph API',
-    status: 'connected',
-    detail: 'DEMO WORKSPACE — Simulated team, goal, and PR relationships for PAY-104 walkthrough.',
+    status: 'not_connected',
+    detail:
+      'LOCAL PREVIEW / DEMO — Not connected to Teamwork Graph. Team, goal, and PR relationships for PAY-104 are simulated.',
     lastCheckedAt: '2026-12-06T18:30:00Z',
     scopesRequired: [
       'read:graph:issue:jira',
@@ -72,7 +75,8 @@ export const DEMO_INTEGRATIONS: IntegrationStatus[] = [
     id: 'rovo_agent',
     name: 'Rovo Impact Agent',
     status: 'manifest_configured',
-    detail: 'Manifest module rovo:agent (ripplemap-impact-agent) configured with 12 actions + release-readiness skill; requires Rovo-enabled site.',
+    detail:
+      'LOCAL PREVIEW / DEMO — Declared in manifest.yml (ripplemap-impact-agent, 12 actions + release-readiness skill). Not active outside a Rovo-enabled Jira site.',
     lastCheckedAt: '2026-12-06T18:30:00Z',
     scopesRequired: ['read:jira-work', 'write:jira-work'],
   },
@@ -80,7 +84,8 @@ export const DEMO_INTEGRATIONS: IntegrationStatus[] = [
     id: 'rovo_mcp',
     name: 'Atlassian MCP Server',
     status: 'manifest_configured',
-    detail: 'Manifest module rovo:mcp (ripplemap-mcp-server) configured with 12 tools; verify in Rovo Studio / MCP client.',
+    detail:
+      'LOCAL PREVIEW / DEMO — Declared in manifest.yml (ripplemap-mcp-server, 12 tools). Not connected in local preview; verify in Rovo Studio / MCP client.',
     lastCheckedAt: '2026-12-06T18:30:00Z',
     scopesRequired: ['read:jira-work', 'write:jira-work'],
   },

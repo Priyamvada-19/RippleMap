@@ -27,14 +27,24 @@ import type {
   WhatIfSimulationResult,
 } from '../types';
 
+import {
+  classifyForgeError,
+  type AppRuntimeState,
+  type ForgeErrorCategory,
+} from './environmentState';
+
 export interface ForgeContextInfo {
   inForgeRuntime: boolean;
+  runtimeState: AppRuntimeState;
+  bridgeHostDetected: boolean;
   moduleKey?: string;
   isIssuePanel: boolean;
   contextIssueKey?: string;
   cloudId?: string;
   siteUrl?: string;
   accountId?: string;
+  errorCategory?: ForgeErrorCategory;
+  errorMessage?: string;
 }
 
 export interface DashboardBootstrapPayload {
@@ -64,12 +74,20 @@ function hasForgeBridgeHost(): boolean {
 
 let cachedBridgePromise: Promise<ForgeBridgeModule> | null = null;
 
+export function resetForgeBridgeCache(): void {
+  cachedBridgePromise = null;
+}
+
 async function getForgeBridge(): Promise<ForgeBridgeModule> {
   if (!hasForgeBridgeHost()) {
     throw new Error('Atlassian Forge Custom UI host bridge is not present.');
   }
   if (!cachedBridgePromise) {
-    cachedBridgePromise = import('@forge/bridge');
+    cachedBridgePromise = import('@forge/bridge').catch((err) => {
+      // Do not permanently cache failed imports so Retry Connection can recover.
+      cachedBridgePromise = null;
+      throw err;
+    });
   }
   return cachedBridgePromise;
 }
@@ -83,21 +101,27 @@ async function callResolver<T>(fnName: string, payload?: Record<string, unknown>
   return response.data as T;
 }
 
-export async function detectForgeContext(): Promise<ForgeContextInfo> {
+export async function detectForgeContext(timeoutMs = 4000): Promise<ForgeContextInfo> {
   if (!hasForgeBridgeHost()) {
     return {
       inForgeRuntime: false,
+      runtimeState: 'local_preview',
+      bridgeHostDetected: false,
       isIssuePanel: false,
     };
   }
 
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const bridge = await getForgeBridge();
     const ctx = (await Promise.race([
       bridge.view.getContext(),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Forge bridge timeout')), 1500)
-      ),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Forge bridge timeout while retrieving Jira context.')),
+          timeoutMs
+        );
+      }),
     ])) as {
       moduleKey?: string;
       cloudId?: string;
@@ -116,6 +140,8 @@ export async function detectForgeContext(): Promise<ForgeContextInfo> {
 
     return {
       inForgeRuntime: true,
+      runtimeState: 'forge_live',
+      bridgeHostDetected: true,
       moduleKey: ctx?.moduleKey,
       isIssuePanel,
       contextIssueKey: ctx?.extension?.issue?.key,
@@ -123,11 +149,21 @@ export async function detectForgeContext(): Promise<ForgeContextInfo> {
       siteUrl: ctx?.siteUrl,
       accountId: ctx?.accountId,
     };
-  } catch {
+  } catch (err) {
+    const errorMessage =
+      err instanceof Error
+        ? err.message
+        : 'Unable to initialize the Atlassian Forge Custom UI bridge.';
     return {
       inForgeRuntime: false,
+      runtimeState: 'forge_error',
+      bridgeHostDetected: true,
       isIssuePanel: false,
+      errorCategory: classifyForgeError(err, 'bridge'),
+      errorMessage,
     };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 
@@ -353,8 +389,11 @@ export function openAtlassianUrl(url?: string, fallbackIssueKey?: string): void 
     return;
   }
 
-  if (typeof window !== 'undefined' && target.startsWith('http')) {
-    window.open(target, '_blank', 'noopener,noreferrer');
+  const hostWindow = globalThis as {
+    open?: (url: string, target?: string, features?: string) => unknown;
+  };
+  if (typeof hostWindow.open === 'function' && target.startsWith('http')) {
+    hostWindow.open(target, '_blank', 'noopener,noreferrer');
   }
 }
 

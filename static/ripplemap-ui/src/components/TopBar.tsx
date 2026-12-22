@@ -1,11 +1,16 @@
 import React from 'react';
 import { Plus, RefreshCw, Search } from 'lucide-react';
 import type { DashboardPage } from '../types';
+import {
+  getModeIndicatorLabel,
+  type AppRuntimeState,
+} from '../services/environmentState';
 
 interface TopBarProps {
   activePage: DashboardPage;
   workspaceLabel: string;
   mode: 'live' | 'demo';
+  runtimeState?: AppRuntimeState;
   isRefreshing: boolean;
   onRefresh: () => void;
   onOpenNewReview: () => void;
@@ -79,11 +84,14 @@ export const TopBar: React.FC<TopBarProps> = ({
   activePage,
   workspaceLabel,
   mode,
+  runtimeState,
   isRefreshing,
   onRefresh,
   onOpenNewReview,
 }) => {
   const meta = PAGE_META[activePage];
+  const effectiveRuntime: AppRuntimeState = runtimeState ?? (mode === 'live' ? 'forge_live' : 'local_preview');
+  const indicator = getModeIndicatorLabel(effectiveRuntime, mode);
   return (
     <header className="rm-topbar">
       <div style={{ minWidth: 0 }}>
@@ -114,9 +122,9 @@ export const TopBar: React.FC<TopBarProps> = ({
         <span className="rm-mode-indicator rm-mono" title="Active workspace context">
           {workspaceLabel}
         </span>
-        <span className={`rm-mode-indicator ${mode === 'live' ? 'live' : 'demo'}`}>
+        <span className={`rm-mode-indicator ${indicator.className}`}>
           <span className="rm-status-dot" aria-hidden="true" />
-          <span>{mode === 'live' ? 'LIVE' : 'DEMO DATA'}</span>
+          <span>{indicator.label}</span>
         </span>
         <button
           type="button"

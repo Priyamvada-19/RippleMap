@@ -1,10 +1,12 @@
 import React from 'react';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { HealthBadge } from '../components/StatusBadge';
+import type { AppRuntimeState } from '../services/environmentState';
 import type { IntegrationStatus } from '../types';
 
 interface IntegrationsPageProps {
   mode: 'live' | 'demo';
+  runtimeState?: AppRuntimeState;
   integrations: IntegrationStatus[];
   isRefreshing: boolean;
   error: string | null;
@@ -85,11 +87,13 @@ const MCP_TOOLS: Array<{ key: string; mode: 'GET' | 'CREATE'; purpose: string }>
 
 export const IntegrationsPage: React.FC<IntegrationsPageProps> = ({
   mode,
+  runtimeState,
   integrations,
   isRefreshing,
   error,
   onRefreshHealth,
 }) => {
+  const isLocalPreview = runtimeState === 'local_preview';
   return (
     <div className="rm-list-stack" style={{ gap: 18 }}>
       <section className="rm-card rm-flex-between" style={{ flexWrap: 'wrap', gap: 12 }}>
@@ -99,13 +103,15 @@ export const IntegrationsPage: React.FC<IntegrationsPageProps> = ({
             <div className="rm-flex-center" style={{ gap: 8, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 15, fontWeight: 600 }}>Connection transparency &amp; source provenance</strong>
               <span className={`rm-badge ${mode === 'demo' ? 'rm-badge-cobalt' : 'rm-badge-low'}`}>
-                {mode === 'demo' ? 'Demo data' : 'Live retrieved data'}
+                {isLocalPreview ? 'Local Preview · Not connected' : mode === 'demo' ? 'Demo data · Live not queried' : 'Live retrieved data'}
               </span>
             </div>
             <div className="rm-muted" style={{ fontSize: 13.5, lineHeight: 1.5, marginTop: 3, maxWidth: '68ch' }}>
-              {mode === 'demo'
-                ? 'Displaying the isolated Demo Mode connection profile. Switch to Live Mode inside Jira Cloud to probe real endpoints.'
-                : 'Reflecting live Forge backend probes. Manifest-declared capabilities that are not runtime-probed are marked Available / not configured.'}
+              {isLocalPreview
+                ? 'Forge bridge is not present in this browser preview. Jira, Confluence, Teamwork Graph, Rovo, and MCP are not connected here — install and open RippleMap inside Jira Cloud to verify live connectivity.'
+                : mode === 'demo'
+                  ? 'Displaying the isolated Demo Mode connection profile. No live APIs are queried until you switch to Live Mode.'
+                  : 'Reflecting live Forge backend probes. Manifest-declared capabilities that are not runtime-probed are marked Available / not configured.'}
             </div>
           </div>
         </div>
@@ -114,7 +120,13 @@ export const IntegrationsPage: React.FC<IntegrationsPageProps> = ({
           className="rm-btn rm-btn-sm"
           onClick={onRefreshHealth}
           disabled={isRefreshing || mode === 'demo'}
-          title={mode === 'demo' ? 'Switch to Live Mode to run live connection probes' : 'Re-check integrations'}
+          title={
+            isLocalPreview
+              ? 'Live connection probes require the installed Jira Forge app.'
+              : mode === 'demo'
+                ? 'Switch to Live Mode to run live connection probes'
+                : 'Re-check integrations'
+          }
         >
           <RefreshCw size={13} />
           <span>{isRefreshing ? 'Checking...' : 'Check connections'}</span>

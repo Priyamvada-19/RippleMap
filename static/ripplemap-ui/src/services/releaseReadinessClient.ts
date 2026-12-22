@@ -60,33 +60,28 @@ export function runDemoReleaseReadiness(params: {
     if (analysis) scopedAnalyses.push(analysis);
   }
 
-  const jiraStatus =
-    DEMO_INTEGRATIONS.find((i) => i.id === 'jira') ?? {
-      id: 'jira' as const,
-      name: 'Jira Cloud REST API',
-      status: 'connected' as const,
-      detail: 'DEMO WORKSPACE',
-      lastCheckedAt: '2026-12-06T18:30:00Z',
-      scopesRequired: ['read:jira-work'],
-    };
-  const confluenceStatus =
-    DEMO_INTEGRATIONS.find((i) => i.id === 'confluence') ?? {
-      id: 'confluence' as const,
-      name: 'Confluence Cloud REST API',
-      status: 'connected' as const,
-      detail: 'DEMO WORKSPACE',
-      lastCheckedAt: '2026-12-06T18:30:00Z',
-      scopesRequired: ['search:confluence'],
-    };
-  const tgStatus =
-    DEMO_INTEGRATIONS.find((i) => i.id === 'teamwork_graph') ?? {
-      id: 'teamwork_graph' as const,
-      name: 'Atlassian Teamwork Graph API',
-      status: 'connected' as const,
-      detail: 'DEMO WORKSPACE',
-      lastCheckedAt: '2026-12-06T18:30:00Z',
-      scopesRequired: ['read:graph:team:atlassian'],
-    };
+  // Explicit simulated source fixtures for deterministic Demo Mode evaluation only.
+  // Live Mode always uses real backend probe statuses returned by Forge resolvers.
+  const simulatedConfluenceStatus = {
+    id: 'confluence' as const,
+    name: 'Confluence Cloud REST API (Demo Fixture)',
+    status: 'connected' as const,
+    detail: 'DEMO DATA — Simulated Confluence fixture for release readiness evaluation.',
+    lastCheckedAt: '2026-12-06T18:30:00Z',
+    scopesRequired:
+      DEMO_INTEGRATIONS.find((i) => i.id === 'confluence')?.scopesRequired ?? ['search:confluence'],
+  };
+  const simulatedTeamworkGraphStatus = {
+    id: 'teamwork_graph' as const,
+    name: 'Atlassian Teamwork Graph API (Demo Fixture)',
+    status: 'connected' as const,
+    detail: 'DEMO DATA — Simulated Teamwork Graph fixture for release readiness evaluation.',
+    lastCheckedAt: '2026-12-06T18:30:00Z',
+    scopesRequired:
+      DEMO_INTEGRATIONS.find((i) => i.id === 'teamwork_graph')?.scopesRequired ?? [
+        'read:graph:team:atlassian',
+      ],
+  };
 
   const confluencePages = DEMO_RELEASE_CONFLUENCE_PAGES[canonicalRelease] ?? [];
 
@@ -98,16 +93,16 @@ export function runDemoReleaseReadiness(params: {
       releaseName: canonicalRelease,
       releaseFound: Boolean(matchedVersion),
       releaseVersion: matchedVersion,
-      jiraAvailable: jiraStatus.status === 'connected',
+      jiraAvailable: Boolean(matchedVersion),
       jiraUnavailableReason: matchedVersion
         ? undefined
         : `Release "${params.releaseName}" is not seeded under Demo project ${project.key}.`,
       issues: normalizedIssues,
       analyses: scopedAnalyses,
-      confluenceStatus,
+      confluenceStatus: simulatedConfluenceStatus,
       confluencePages,
       confluenceCheckedTerms: [project.key, canonicalRelease, 'runbook', 'release plan'],
-      teamworkGraphStatus: tgStatus,
+      teamworkGraphStatus: simulatedTeamworkGraphStatus,
       changeWatchRecords: params.changeWatchData.changes,
       changeWatchNotifications: params.changeWatchData.notifications,
       changeWatchAvailable: true,

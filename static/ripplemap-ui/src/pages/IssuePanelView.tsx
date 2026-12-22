@@ -4,11 +4,13 @@ import { RippleMark } from '../components/RippleMark';
 import { RiskMeter } from '../components/RiskMeter';
 import { RiskBadge, TierBadge } from '../components/StatusBadge';
 import { openAtlassianUrl } from '../services/bridgeClient';
+import { LOCAL_PREVIEW_LIVE_DISABLED_TOOLTIP } from '../services/environmentState';
 import type { ImpactAnalysis, RecommendedAction } from '../types';
 
 interface IssuePanelViewProps {
   issueKey: string;
   mode: 'live' | 'demo';
+  inForgeRuntime?: boolean;
   analysis: ImpactAnalysis | null;
   isAnalyzing: boolean;
   error: string | null;
@@ -22,6 +24,7 @@ interface IssuePanelViewProps {
 export const IssuePanelView: React.FC<IssuePanelViewProps> = ({
   issueKey,
   mode,
+  inForgeRuntime = true,
   analysis,
   isAnalyzing,
   error,
@@ -52,13 +55,19 @@ export const IssuePanelView: React.FC<IssuePanelViewProps> = ({
               </div>
             </div>
             <div className="rm-flex-center">
-              <button
-                type="button"
-                className="rm-btn rm-btn-sm"
-                onClick={onToggleMode}
-              >
-                {mode === 'demo' ? 'Live' : 'Demo'}
-              </button>
+              <span title={mode === 'demo' && !inForgeRuntime ? LOCAL_PREVIEW_LIVE_DISABLED_TOOLTIP : undefined}>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-sm"
+                  disabled={mode === 'demo' && !inForgeRuntime}
+                  title={mode === 'demo' && !inForgeRuntime ? LOCAL_PREVIEW_LIVE_DISABLED_TOOLTIP : undefined}
+                  onClick={() => {
+                    if (mode === 'live' || inForgeRuntime) onToggleMode();
+                  }}
+                >
+                  {mode === 'demo' ? 'Live' : 'Demo'}
+                </button>
+              </span>
               <button
                 type="button"
                 className="rm-btn rm-btn-primary rm-btn-sm"

@@ -15,12 +15,18 @@ import {
   User,
 } from 'lucide-react';
 import type { DashboardPage } from '../types';
+import {
+  LOCAL_PREVIEW_LIVE_DISABLED_TOOLTIP,
+  type AppRuntimeState,
+} from '../services/environmentState';
 import { RippleMark } from './RippleMark';
 
 interface SidebarNavProps {
   activePage: DashboardPage;
   onSelectPage: (page: DashboardPage) => void;
   mode: 'live' | 'demo';
+  inForgeRuntime?: boolean;
+  runtimeState?: AppRuntimeState;
   workspaceLabel: string;
   userLabel?: string;
   changeWatchUnreadCount?: number;
@@ -51,6 +57,8 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   activePage,
   onSelectPage,
   mode,
+  inForgeRuntime = false,
+  runtimeState,
   workspaceLabel,
   userLabel,
   changeWatchUnreadCount = 0,
@@ -58,6 +66,23 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   onToggleMode,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
+  const canSwitchToLive = inForgeRuntime && runtimeState !== 'forge_error';
+  const liveToggleDisabled = mode === 'demo' && !canSwitchToLive;
+  const liveToggleTitle = liveToggleDisabled
+    ? LOCAL_PREVIEW_LIVE_DISABLED_TOOLTIP
+    : collapsed
+      ? mode === 'demo'
+        ? 'Switch to Live Mode'
+        : 'Open Demo Workspace'
+      : undefined;
+  const chipLabel =
+    runtimeState === 'local_preview'
+      ? 'PREVIEW'
+      : runtimeState === 'forge_error'
+        ? 'ERROR'
+        : mode === 'live'
+          ? 'LIVE'
+          : 'DEMO';
 
   const renderNavItem = (item: { id: DashboardPage; label: string; icon: React.ReactNode }) => {
     const count =
@@ -154,10 +179,15 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                 style={{
                   fontSize: 10.5,
                   fontWeight: 500,
-                  color: mode === 'live' ? 'var(--rm-success)' : 'var(--rm-turquoise)',
+                  color:
+                    runtimeState === 'forge_error'
+                      ? 'var(--rm-danger)'
+                      : mode === 'live'
+                        ? 'var(--rm-success)'
+                        : 'var(--rm-turquoise)',
                 }}
               >
-                {mode === 'live' ? 'LIVE' : 'DEMO'}
+                {chipLabel}
               </span>
             </div>
             {userLabel && (
@@ -171,15 +201,28 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           </div>
         )}
 
-        <button
-          type="button"
-          className="rm-btn rm-btn-sm"
-          style={{ width: '100%' }}
-          onClick={onToggleMode}
-          title={collapsed ? (mode === 'demo' ? 'Switch to Live Mode' : 'Open Demo Workspace') : undefined}
-        >
-          {collapsed ? (mode === 'demo' ? 'Live' : 'Demo') : (mode === 'demo' ? 'Switch to Live Mode' : 'Open Demo Workspace')}
-        </button>
+        <span title={liveToggleTitle} style={{ display: 'block', width: '100%' }}>
+          <button
+            type="button"
+            className="rm-btn rm-btn-sm"
+            style={{ width: '100%' }}
+            onClick={() => {
+              if (!liveToggleDisabled) onToggleMode();
+            }}
+            disabled={liveToggleDisabled}
+            title={liveToggleTitle}
+          >
+            {collapsed
+              ? mode === 'demo'
+                ? 'Live'
+                : 'Demo'
+              : mode === 'demo'
+                ? liveToggleDisabled
+                  ? 'Live Mode (Jira only)'
+                  : 'Switch to Live Mode'
+                : 'Open Demo Workspace'}
+          </button>
+        </span>
       </div>
     </aside>
   );
