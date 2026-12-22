@@ -732,6 +732,6 @@ That's the ripple.
 
 **Repository:** https://github.com/Priyamvada-19/RippleMap
 
-**Built by:** Priyamvada Kumar
+**Built by:** ProsperX
 
 *Every engineering change leaves a ripple. RippleMap helps you see where it travels.*
