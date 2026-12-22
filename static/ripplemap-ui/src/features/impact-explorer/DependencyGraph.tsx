@@ -6,6 +6,9 @@ interface DependencyGraphProps {
   analysis: ImpactAnalysis;
   selectedNodeId: string | null;
   selectedEdgeId?: string | null;
+  externalHopFilter?: 'all' | 'direct' | 'indirect';
+  externalTierFilter?: 'all' | 'verified' | 'inferred';
+  onTierFilterChange?: (tier: 'all' | 'verified' | 'inferred') => void;
   onSelectNode: (node: ImpactNode) => void;
   onSelectEdge?: (edge: ImpactEdge) => void;
 }
@@ -19,22 +22,86 @@ const VIEW_W = 1040;
 const VIEW_H = 640;
 
 const ENTITY_STYLE: Record<EntityType, { fill: string; stroke: string; badge: string }> = {
-  issue: { fill: '#192626', stroke: '#65CFCB', badge: 'ISSUE' },
-  project: { fill: '#1A2429', stroke: '#78B6E8', badge: 'PROJECT' },
-  team: { fill: '#172924', stroke: '#57C5A0', badge: 'TEAM' },
-  user: { fill: '#182628', stroke: '#70BFC8', badge: 'OWNER' },
-  confluence_page: { fill: '#192721', stroke: '#63C294', badge: 'DOC' },
-  pull_request: { fill: '#22262A', stroke: '#9BA8A1', badge: 'PR' },
-  component: { fill: '#1E2826', stroke: '#8BA8A0', badge: 'COMPONENT' },
-  service: { fill: '#16282A', stroke: '#65CFCB', badge: 'SERVICE' },
-  goal: { fill: '#2A2319', stroke: '#E7AC68', badge: 'GOAL' },
+  issue: { fill: '#223530', stroke: '#72A894', badge: 'ISSUE' },
+  project: { fill: '#213138', stroke: '#729BBA', badge: 'PROJECT' },
+  team: { fill: '#22362F', stroke: '#72A894', badge: 'TEAM' },
+  user: { fill: '#223434', stroke: '#76A8A0', badge: 'OWNER' },
+  confluence_page: { fill: '#24352E', stroke: '#86B69C', badge: 'DOC' },
+  pull_request: { fill: '#283533', stroke: '#9BB0A5', badge: 'PR' },
+  component: { fill: '#253532', stroke: '#7FA8A0', badge: 'COMPONENT' },
+  service: { fill: '#1F3331', stroke: '#76A8A0', badge: 'SERVICE' },
+  goal: { fill: '#312E23', stroke: '#D6A968', badge: 'GOAL' },
 };
 
 function riskAccent(level: ImpactNode['riskLevel']): string {
-  if (level === 'Critical') return '#EF766E';
-  if (level === 'High') return '#E77D69';
-  if (level === 'Medium') return '#E7AC68';
-  return '#57C5A0';
+  if (level === 'Critical') return '#C77968';
+  if (level === 'High') return '#D18B70';
+  if (level === 'Medium') return '#D6A968';
+  return '#72A894';
+}
+
+function computeHopDistances(analysis: ImpactAnalysis, rootId: string): Map<string, number> {
+  const adj = new Map<string, string[]>();
+  for (const e of analysis.edges) {
+    if (!adj.has(e.source)) adj.set(e.source, []);
+    if (!adj.has(e.target)) adj.set(e.target, []);
+    adj.get(e.source)!.push(e.target);
+    adj.get(e.target)!.push(e.source);
+  }
+  const dist = new Map<string, number>([[rootId, 0]]);
+  const queue: string[] = [rootId];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    const d = dist.get(curr)!;
+    for (const next of adj.get(curr) || []) {
+      if (!dist.has(next)) {
+        dist.set(next, d + 1);
+        queue.push(next);
+      }
+    }
+  }
+  return dist;
+}
+
+function computeShortestPathEdgeIds(
+  analysis: ImpactAnalysis,
+  rootId: string,
+  targetId: string | null
+): Set<string> {
+  const edgeIds = new Set<string>();
+  if (!targetId || targetId === rootId) return edgeIds;
+
+  const adj = new Map<string, Array<{ nextId: string; edgeId: string }>>();
+  for (const e of analysis.edges) {
+    if (!adj.has(e.source)) adj.set(e.source, []);
+    if (!adj.has(e.target)) adj.set(e.target, []);
+    adj.get(e.source)!.push({ nextId: e.target, edgeId: e.id });
+    adj.get(e.target)!.push({ nextId: e.source, edgeId: e.id });
+  }
+
+  const visited = new Set<string>([rootId]);
+  const parent = new Map<string, { prevId: string; edgeId: string }>();
+  const queue: string[] = [rootId];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    if (curr === targetId) break;
+    for (const neighbor of adj.get(curr) || []) {
+      if (!visited.has(neighbor.nextId)) {
+        visited.add(neighbor.nextId);
+        parent.set(neighbor.nextId, { prevId: curr, edgeId: neighbor.edgeId });
+        queue.push(neighbor.nextId);
+      }
+    }
+  }
+  if (!visited.has(targetId)) return edgeIds;
+  let cursor: string | undefined = targetId;
+  while (cursor && cursor !== rootId) {
+    const p = parent.get(cursor);
+    if (!p) break;
+    edgeIds.add(p.edgeId);
+    cursor = p.prevId;
+  }
+  return edgeIds;
 }
 
 function computeInitialPositions(analysis: ImpactAnalysis): Record<string, Point> {
@@ -94,6 +161,9 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
   analysis,
   selectedNodeId,
   selectedEdgeId = null,
+  externalHopFilter = 'all',
+  externalTierFilter,
+  onTierFilterChange,
   onSelectNode,
   onSelectEdge,
 }) => {
@@ -103,10 +173,16 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
   const [zoom, setZoom] = useState(0.92);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
   const [searchTerm, setSearchTerm] = useState('');
-  const [tierFilter, setTierFilter] = useState<'all' | 'verified' | 'inferred'>('all');
+  const [internalTierFilter, setInternalTierFilter] = useState<'all' | 'verified' | 'inferred'>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'issues' | 'org' | 'artifacts'>('all');
   const [relFilter, setRelFilter] = useState<'all' | 'blocking' | 'dependencies' | 'context'>('all');
   const [hoveredNode, setHoveredNode] = useState<ImpactNode | null>(null);
+
+  const tierFilter = externalTierFilter ?? internalTierFilter;
+  const setTierFilter = (next: 'all' | 'verified' | 'inferred') => {
+    setInternalTierFilter(next);
+    onTierFilterChange?.(next);
+  };
 
   const dragState = useRef<{
     kind: 'node' | 'pan' | null;
@@ -156,11 +232,30 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
     return set;
   }, [filteredEdgesByRel, relFilter, rootId]);
 
+  const hopDistances = useMemo(
+    () => computeHopDistances(analysis, rootId),
+    [analysis, rootId]
+  );
+
+  const pathEdgeIds = useMemo(
+    () => computeShortestPathEdgeIds(analysis, rootId, selectedEdgeId ? null : selectedNodeId),
+    [analysis, rootId, selectedEdgeId, selectedNodeId]
+  );
+
   const visibleNodes = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return analysis.nodes.filter((n) => {
       if (n.id === rootId) return true;
       if (relConnectedIds && !relConnectedIds.has(n.id)) return false;
+      if (externalHopFilter === 'direct') {
+        const d = hopDistances.get(n.id);
+        const isDirect = d !== undefined ? d === 1 : n.tier === 'direct';
+        if (!isDirect) return false;
+      } else if (externalHopFilter === 'indirect') {
+        const d = hopDistances.get(n.id);
+        const isIndirect = d !== undefined ? d >= 2 : n.tier !== 'direct';
+        if (!isIndirect) return false;
+      }
       if (tierFilter === 'verified' && !n.verified) return false;
       if (tierFilter === 'inferred' && n.tier !== 'inferred') return false;
       if (typeFilter === 'issues' && n.entityType !== 'issue') return false;
@@ -179,7 +274,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
       }
       return true;
     });
-  }, [analysis.nodes, relConnectedIds, rootId, searchTerm, tierFilter, typeFilter]);
+  }, [analysis.nodes, externalHopFilter, hopDistances, relConnectedIds, rootId, searchTerm, tierFilter, typeFilter]);
 
   const visibleNodeIds = useMemo(() => new Set(visibleNodes.map((n) => n.id)), [visibleNodes]);
 
@@ -201,9 +296,13 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
     for (const e of visibleEdges) {
       if (e.source === selectedNodeId) set.add(e.target);
       if (e.target === selectedNodeId) set.add(e.source);
+      if (pathEdgeIds.has(e.id)) {
+        set.add(e.source);
+        set.add(e.target);
+      }
     }
     return set;
-  }, [selectedEdgeId, selectedNodeId, visibleEdges]);
+  }, [pathEdgeIds, selectedEdgeId, selectedNodeId, visibleEdges]);
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const st = dragState.current;
@@ -285,7 +384,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
     <div className="rm-graph-wrap">
       <div className="rm-graph-toolbar" style={{ flexWrap: 'wrap' }}>
         <div className="rm-graph-toolbar-group" style={{ flexWrap: 'wrap' }}>
-          <Search size={13} color="#9BA8A1" />
+          <Search size={13} color="#B8C9BE" />
           <input
             type="text"
             aria-label="Search dependency graph nodes"
@@ -295,7 +394,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
             style={{
               background: 'transparent',
               border: 'none',
-              color: '#F1F0E9',
+              color: '#F2F1E9',
               outline: 'none',
               width: 108,
               fontSize: 12,
@@ -345,7 +444,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
           >
             <ZoomIn size={13} />
           </button>
-          <span className="rm-mono" style={{ fontSize: 11, minWidth: 34, textAlign: 'center', color: '#CBD3CE' }}>
+          <span className="rm-mono" style={{ fontSize: 11, minWidth: 34, textAlign: 'center', color: '#B8C9BE' }}>
             {Math.round(zoom * 100)}%
           </span>
           <button
@@ -404,12 +503,12 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
       >
         <defs>
           <radialGradient id="rm-canvas-bloom" cx="50%" cy="50%" r="58%">
-            <stop offset="0%" stopColor="rgba(87, 197, 160, 0.11)" />
-            <stop offset="55%" stopColor="rgba(101, 207, 203, 0.035)" />
-            <stop offset="100%" stopColor="rgba(13, 21, 20, 0)" />
+            <stop offset="0%" stopColor="rgba(114, 168, 148, 0.16)" />
+            <stop offset="52%" stopColor="rgba(118, 168, 160, 0.05)" />
+            <stop offset="100%" stopColor="rgba(28, 43, 40, 0)" />
           </radialGradient>
           <pattern id="rm-grid" width="36" height="36" patternUnits="userSpaceOnUse">
-            <path d="M 36 0 L 0 0 0 36" fill="none" stroke="rgba(241,240,233,0.038)" strokeWidth="1" />
+            <path d="M 36 0 L 0 0 0 36" fill="none" stroke="rgba(184,201,190,0.055)" strokeWidth="1" />
           </pattern>
           <filter id="rm-edge-glow" x="-30%" y="-30%" width="160%" height="160%">
             <feGaussianBlur stdDeviation="2.6" result="blur" />
@@ -419,7 +518,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
             </feMerge>
           </filter>
           <filter id="rm-node-glow" x="-25%" y="-25%" width="150%" height="150%">
-            <feGaussianBlur stdDeviation="5" result="blur" />
+            <feGaussianBlur stdDeviation="4.5" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
@@ -434,7 +533,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
             markerHeight="6"
             orient="auto-start-reverse"
           >
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#65CFCB" />
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#76A8A0" />
           </marker>
           <marker
             id="rm-arrow-blocking"
@@ -445,7 +544,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
             markerHeight="6"
             orient="auto-start-reverse"
           >
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#EF766E" />
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#C77968" />
           </marker>
           <marker
             id="rm-arrow-inferred"
@@ -456,7 +555,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
             markerHeight="6"
             orient="auto-start-reverse"
           >
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#E7AC68" />
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#D6A968" />
           </marker>
         </defs>
 
@@ -465,15 +564,15 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
 
         <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
           {/* Concentric Ripple Propagation Field centered on root issue */}
-          <g pointerEvents="none" opacity={0.56}>
+          <g pointerEvents="none" opacity={0.72}>
             <ellipse
               cx={rootPos.x}
               cy={rootPos.y}
               rx={118}
               ry={88}
               fill="none"
-              stroke="rgba(87, 197, 160, 0.16)"
-              strokeWidth={0.9}
+              stroke="rgba(114, 168, 148, 0.24)"
+              strokeWidth={0.95}
             />
             <ellipse
               cx={rootPos.x}
@@ -481,7 +580,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
               rx={225}
               ry={168}
               fill="none"
-              stroke="rgba(101, 207, 203, 0.24)"
+              stroke="rgba(118, 168, 160, 0.3)"
               strokeWidth={1.1}
               strokeDasharray="3 6"
             />
@@ -491,7 +590,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
               rx={388}
               ry={268}
               fill="none"
-              stroke="rgba(160, 172, 166, 0.15)"
+              stroke="rgba(184, 201, 190, 0.16)"
               strokeWidth={1}
               strokeDasharray="2 8"
             />
@@ -503,45 +602,50 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
             if (!p1 || !p2) return null;
 
             const isEdgeSelected = selectedEdgeId === edge.id;
+            const isOnPath = pathEdgeIds.has(edge.id);
             const isHighlighted =
               isEdgeSelected ||
+              isOnPath ||
               !connectedToSelection ||
               (connectedToSelection.has(edge.source) && connectedToSelection.has(edge.target));
             const isHypothetical = Boolean(edge.isHypothetical);
             const isInferred = !edge.verified || edge.tier === 'inferred';
             const isBlocking = edge.relationship === 'BLOCKS' || edge.relationship === 'IS_BLOCKED_BY';
-            const shouldFlow = isEdgeSelected || (isBlocking && isHighlighted) || (selectedNodeId !== null && isHighlighted);
+            const shouldFlow =
+              isEdgeSelected || isOnPath || (isBlocking && isHighlighted) || (selectedNodeId !== null && isHighlighted);
 
             const { d, midX, midY } = computeEdgeCurve(p1, p2, idx);
 
             const strokeColor = isEdgeSelected
-              ? '#F1F0E9'
-              : isHypothetical
-                ? '#99AEEB'
-                : isInferred
-                  ? '#E7AC68'
-                  : isBlocking
-                    ? '#EF766E'
-                    : '#65CFCB';
+              ? '#F2F1E9'
+              : isOnPath
+                ? '#72A894'
+                : isHypothetical
+                  ? '#729BBA'
+                  : isInferred
+                    ? '#D6A968'
+                    : isBlocking
+                      ? '#C77968'
+                      : '#76A8A0';
 
             return (
               <g
                 key={edge.id}
-                opacity={isHighlighted ? 0.96 : 0.16}
+                opacity={isHighlighted ? 0.96 : 0.18}
                 style={{ cursor: onSelectEdge ? 'pointer' : 'default', transition: 'opacity 160ms ease' }}
                 onClick={(e) => {
                   e.stopPropagation();
                   onSelectEdge?.(edge);
                 }}
               >
-                {/* Soft glowing halo on blocking/selected curved edges */}
-                {(isEdgeSelected || (isBlocking && isHighlighted)) && (
+                {/* Soft subtle halo on blocking/path/selected curved edges */}
+                {(isEdgeSelected || isOnPath || (isBlocking && isHighlighted)) && (
                   <path
                     d={d}
                     fill="none"
                     stroke={strokeColor}
-                    strokeWidth={isEdgeSelected ? 4.5 : 3.2}
-                    strokeOpacity={0.28}
+                    strokeWidth={isEdgeSelected || isOnPath ? 4.4 : 3.2}
+                    strokeOpacity={isOnPath ? 0.3 : 0.26}
                     filter="url(#rm-edge-glow)"
                   />
                 )}
@@ -549,7 +653,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                   d={d}
                   fill="none"
                   stroke={strokeColor}
-                  strokeWidth={isEdgeSelected ? 2.4 : isBlocking ? 1.9 : 1.35}
+                  strokeWidth={isEdgeSelected || isOnPath ? 2.4 : isBlocking ? 1.9 : 1.35}
                   strokeDasharray={isHypothetical ? '5 4' : isInferred ? '6 4' : undefined}
                   markerEnd={
                     isInferred
@@ -559,14 +663,14 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                         : 'url(#rm-arrow-verified)'
                   }
                 />
-                {/* Subtle propagation flow pulse along highlighted/blocking relationships */}
+                {/* Propagation flow pulse along BFS shortest path / highlighted edges */}
                 {shouldFlow && (
                   <path
                     d={d}
                     fill="none"
-                    stroke={isBlocking ? '#FFD0CB' : '#D9FBF6'}
-                    strokeWidth={isEdgeSelected ? 1.8 : 1.25}
-                    strokeOpacity={isEdgeSelected ? 0.85 : 0.65}
+                    stroke={isBlocking ? '#F5CCC3' : isOnPath ? '#D8EFE5' : '#D5ECE8'}
+                    strokeWidth={isEdgeSelected || isOnPath ? 1.85 : 1.2}
+                    strokeOpacity={isEdgeSelected || isOnPath ? 0.9 : 0.65}
                     strokeDasharray="4 10"
                     className="rm-edge-flow"
                     pointerEvents="none"
@@ -578,15 +682,27 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                   width={100}
                   height={17}
                   rx={4}
-                  fill={isEdgeSelected ? 'rgba(87, 197, 160, 0.28)' : 'rgba(13, 21, 20, 0.92)'}
-                  stroke={isEdgeSelected ? '#57C5A0' : 'rgba(255, 255, 255, 0.14)'}
-                  strokeWidth={0.75}
+                  fill={
+                    isEdgeSelected || isOnPath
+                      ? 'rgba(114, 168, 148, 0.26)'
+                      : 'rgba(28, 43, 40, 0.92)'
+                  }
+                  stroke={isEdgeSelected || isOnPath ? '#72A894' : 'rgba(184, 201, 190, 0.22)'}
+                  strokeWidth={0.85}
                 />
                 <text
                   x={midX}
                   y={midY + 3.2}
                   textAnchor="middle"
-                  fill={isEdgeSelected ? '#F1F0E9' : isInferred ? '#E7AC68' : isBlocking ? '#F5A59F' : '#CBD3CE'}
+                  fill={
+                    isEdgeSelected || isOnPath
+                      ? '#F2F1E9'
+                      : isInferred
+                        ? '#E5C38A'
+                        : isBlocking
+                          ? '#EFA99A'
+                          : '#B8C9BE'
+                  }
                   fontSize="9"
                   fontFamily="'IBM Plex Mono', ui-monospace, monospace"
                 >
@@ -617,13 +733,13 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
 
             const accentColor = riskAccent(node.riskLevel);
             const borderStroke = isSelected
-              ? '#F1F0E9'
+              ? '#F2F1E9'
               : node.simulationStatus === 'hypothetical'
-                ? '#99AEEB'
+                ? '#729BBA'
                 : node.simulationStatus === 'elevated' || node.simulationStatus === 'newly_exposed'
-                  ? '#E7AC68'
+                  ? '#D6A968'
                   : isRoot
-                    ? '#57C5A0'
+                    ? '#72A894'
                     : isHighRisk
                       ? accentColor
                       : palette.stroke;
@@ -632,7 +748,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
               <g
                 key={node.id}
                 transform={`translate(${pt.x - w / 2}, ${pt.y - h / 2})`}
-                opacity={isHighlighted ? 1 : 0.2}
+                opacity={isHighlighted ? 1 : 0.24}
                 style={{ cursor: 'pointer', transition: 'opacity 160ms ease' }}
                 onPointerDown={(e) => {
                   e.stopPropagation();
@@ -653,7 +769,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                 onMouseEnter={() => setHoveredNode(node)}
                 onMouseLeave={() => setHoveredNode((curr) => (curr?.id === node.id ? null : curr))}
               >
-                {/* Atmospheric glow ring for root, selected, or critical/high nodes */}
+                {/* Soft illumination ring for root, selected, or critical/high nodes */}
                 {(isSelected || isRoot || (isHighRisk && isHighlighted)) && (
                   <rect
                     x={-4}
@@ -662,32 +778,32 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                     height={h + 8}
                     rx={rx + 4}
                     fill="none"
-                    stroke={isSelected ? '#57C5A0' : isRoot ? '#57C5A0' : accentColor}
-                    strokeWidth={isSelected ? 1.8 : 1.1}
-                    strokeOpacity={isSelected ? 0.85 : isRoot ? 0.45 : 0.34}
+                    stroke={isSelected ? '#72A894' : isRoot ? '#72A894' : accentColor}
+                    strokeWidth={isSelected ? 1.8 : 1.15}
+                    strokeOpacity={isSelected ? 0.72 : isRoot ? 0.44 : 0.34}
                     filter="url(#rm-node-glow)"
                   />
                 )}
 
-                {/* Translucent dark glass node body */}
+                {/* Deep forest / moss graphite node body */}
                 <rect
                   width={w}
                   height={h}
                   rx={rx}
-                  fill={node.simulationStatus === 'hypothetical' ? 'rgba(32, 40, 62, 0.88)' : palette.fill}
-                  fillOpacity={0.92}
+                  fill={node.simulationStatus === 'hypothetical' ? '#243440' : palette.fill}
+                  fillOpacity={0.94}
                   stroke={borderStroke}
-                  strokeWidth={isSelected ? 1.9 : isRoot ? 1.8 : 1.15}
+                  strokeWidth={isSelected ? 1.9 : isRoot ? 1.75 : 1.15}
                   strokeDasharray={!node.verified ? '5 3' : undefined}
                 />
 
-                {/* Top specular glass highlight */}
+                {/* Subtle top edge highlight */}
                 <line
                   x1={rx}
-                  y1={0.8}
+                  y1={0.9}
                   x2={w - rx}
-                  y2={0.8}
-                  stroke="rgba(255, 255, 255, 0.22)"
+                  y2={0.9}
+                  stroke="rgba(242, 241, 233, 0.2)"
                   strokeWidth={0.9}
                   pointerEvents="none"
                 />
@@ -701,15 +817,15 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                     height={h - 8}
                     rx={Math.max(2, rx - 3)}
                     fill="none"
-                    stroke="rgba(101, 207, 203, 0.22)"
-                    strokeWidth={0.8}
+                    stroke="rgba(118, 168, 160, 0.3)"
+                    strokeWidth={0.85}
                     pointerEvents="none"
                   />
                 )}
                 {node.entityType === 'confluence_page' && (
                   <path
                     d={`M ${w - 14} 0 L ${w} 14 L ${w - 14} 14 Z`}
-                    fill="rgba(99, 194, 148, 0.25)"
+                    fill="rgba(114, 168, 148, 0.28)"
                     pointerEvents="none"
                   />
                 )}
@@ -720,7 +836,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                     r={6.5}
                     fill="none"
                     stroke={palette.stroke}
-                    strokeOpacity={0.35}
+                    strokeOpacity={0.42}
                     strokeWidth={1.1}
                     pointerEvents="none"
                   />
@@ -730,7 +846,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                 <text
                   x={22}
                   y={17}
-                  fill={node.simulationStatus === 'hypothetical' ? '#C5CEE8' : '#9BA8A1'}
+                  fill={node.simulationStatus === 'hypothetical' ? '#B9D0E2' : '#B8C9BE'}
                   fontSize="8.6"
                   fontWeight="500"
                   fontFamily="'IBM Plex Mono', ui-monospace, monospace"
@@ -758,7 +874,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                 <text
                   x={14}
                   y={35}
-                  fill="#F1F0E9"
+                  fill="#F2F1E9"
                   fontSize="12.5"
                   fontWeight="500"
                   fontFamily="'IBM Plex Mono', ui-monospace, monospace"
@@ -768,9 +884,9 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                 <text
                   x={14}
                   y={h - 7}
-                  fill="#A0ACA6"
+                  fill="#B8C9BE"
                   fontSize="10"
-                  fontFamily="'Public Sans', ui-sans-serif, system-ui, sans-serif"
+                  fontFamily="'Manrope', ui-sans-serif, system-ui, sans-serif"
                 >
                   {(node.ownerName || node.relationshipToRoot || '').slice(0, 24)}
                 </text>
@@ -781,10 +897,10 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
       </svg>
 
       <div className="rm-graph-legend">
-        <span style={{ color: '#65CFCB' }}>— Observed link</span>
-        <span style={{ color: '#E7AC68' }}>- - Inferred</span>
-        <span style={{ color: '#EF766E' }}>— Blocking</span>
-        <span style={{ color: '#99AEEB' }}>- - Hypothetical</span>
+        <span style={{ color: '#94C4BC' }}>— Observed link</span>
+        <span style={{ color: '#E5C38A' }}>- - Inferred</span>
+        <span style={{ color: '#EAA394' }}>— Blocking</span>
+        <span style={{ color: '#9FC0D8' }}>- - Hypothetical</span>
         <span>Click node or edge to inspect</span>
       </div>
 
@@ -809,7 +925,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
               y1={p1.y}
               x2={p2.x}
               y2={p2.y}
-              stroke="rgba(101, 207, 203, 0.28)"
+              stroke="rgba(118, 168, 160, 0.38)"
               strokeWidth={3.5}
             />
           );
@@ -824,8 +940,8 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
               cx={pt.x}
               cy={pt.y}
               r={isRoot ? 20 : 12}
-              fill={isRoot ? '#57C5A0' : riskAccent(node.riskLevel)}
-              fillOpacity={selectedNodeId === node.id ? 1 : 0.85}
+              fill={isRoot ? '#72A894' : riskAccent(node.riskLevel)}
+              fillOpacity={selectedNodeId === node.id ? 1 : 0.88}
             />
           );
         })}
@@ -834,8 +950,8 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
           y={viewportWorld.y}
           width={viewportWorld.w}
           height={viewportWorld.h}
-          fill="rgba(87, 197, 160, 0.08)"
-          stroke="rgba(241, 240, 233, 0.55)"
+          fill="rgba(114, 168, 148, 0.12)"
+          stroke="rgba(242, 241, 233, 0.58)"
           strokeWidth={5}
           rx={8}
         />
@@ -843,11 +959,11 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
 
       {hoveredNode && (
         <div className="rm-graph-tooltip">
-          <div className="rm-mono" style={{ fontWeight: 700, marginBottom: 3 }}>
+          <div className="rm-mono" style={{ fontWeight: 700, marginBottom: 3, color: '#F2F1E9' }}>
             {hoveredNode.key} ({hoveredNode.entityType.replace('_', ' ')})
           </div>
-          <div style={{ color: '#CBD3CE', marginBottom: 4 }}>{hoveredNode.impactExplanation}</div>
-          <div className="rm-mono" style={{ fontSize: 10.5, color: '#9BA8A1' }}>
+          <div style={{ color: '#D4DFD8', marginBottom: 4 }}>{hoveredNode.impactExplanation}</div>
+          <div className="rm-mono" style={{ fontSize: 10.5, color: '#B8C9BE' }}>
             {hoveredNode.sourceSystem} · {hoveredNode.verified ? 'Observed' : 'Inferred'} ·{' '}
             {hoveredNode.ownerName || 'Owner unknown'}
           </div>

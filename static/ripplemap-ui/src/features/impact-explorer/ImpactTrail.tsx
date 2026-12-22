@@ -127,7 +127,7 @@ export const ImpactTrail: React.FC<ImpactTrailProps> = ({
           <span className="rm-section-kicker">Evidence-backed impact trail</span>
           <span className="rm-muted" style={{ fontSize: 12, marginLeft: 8 }}>
             {trail.length > 1
-              ? `Tracing ${analysis.rootIssue.key} to ${targetNode?.key} (${trail.length - 1} hop${trail.length - 1 === 1 ? '' : 's'})`
+              ? `Tracing ${analysis.rootIssue.key} to ${targetNode?.key} (${trail.length - 1} hop${trail.length - 1 === 1 ? '' : 's'}) · select any hop to inspect why it is connected`
               : `No downstream edges returned for ${analysis.rootIssue.key}`}
           </span>
         </div>

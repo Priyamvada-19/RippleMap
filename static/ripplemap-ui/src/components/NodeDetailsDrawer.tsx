@@ -149,7 +149,7 @@ export const NodeDetailsDrawer: React.FC<NodeDetailsDrawerProps> = ({
       </div>
 
       <div className="rm-list-stack" style={{ gap: 12 }}>
-        <div className="rm-serif" style={{ fontWeight: 400, fontSize: 22, lineHeight: 1.18 }}>{node.label}</div>
+        <div className="rm-serif" style={{ fontWeight: 600, fontSize: 21, lineHeight: 1.18 }}>{node.label}</div>
 
         <div className="rm-flex-center" style={{ flexWrap: 'wrap', gap: 6 }}>
           <RiskBadge level={node.riskLevel} score={node.riskScore} />

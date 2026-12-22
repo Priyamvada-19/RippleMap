@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowRight,
   ChevronDown,
   ChevronRight,
   ExternalLink,
   FileCheck2,
+  GitBranch,
   PlusCircle,
   RefreshCw,
   Search,
@@ -20,6 +22,7 @@ import {
 } from '../../components/StatusBadge';
 import { openAtlassianUrl } from '../../services/bridgeClient';
 import type {
+  Evidence,
   ImpactAnalysis,
   ImpactEdge,
   ImpactNode,
@@ -43,6 +46,103 @@ interface ImpactExplorerPageProps {
   onCreatePassportFromIssue?: (issueKey: string) => void;
 }
 
+function countConnectedComponents(nodes: ImpactNode[], edges: ImpactEdge[]): number {
+  if (nodes.length === 0) return 0;
+  const nodeIds = new Set(nodes.map((n) => n.id));
+  const adj = new Map<string, string[]>();
+  for (const id of nodeIds) adj.set(id, []);
+  for (const e of edges) {
+    if (nodeIds.has(e.source) && nodeIds.has(e.target)) {
+      adj.get(e.source)!.push(e.target);
+      adj.get(e.target)!.push(e.source);
+    }
+  }
+  const visited = new Set<string>();
+  let components = 0;
+  for (const id of nodeIds) {
+    if (visited.has(id)) continue;
+    components += 1;
+    const queue = [id];
+    visited.add(id);
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      for (const next of adj.get(curr) || []) {
+        if (!visited.has(next)) {
+          visited.add(next);
+          queue.push(next);
+        }
+      }
+    }
+  }
+  return components;
+}
+
+interface ConnectionStep {
+  node: ImpactNode;
+  edge?: ImpactEdge;
+  evidence?: Evidence;
+}
+
+function findRealConnectionPath(
+  analysis: ImpactAnalysis,
+  targetNodeId: string
+): { reachable: boolean; steps: ConnectionStep[] } {
+  const rootId = `issue:${analysis.rootIssue.key}`;
+  const nodeMap = new Map(analysis.nodes.map((n) => [n.id, n]));
+  const evMap = new Map(analysis.evidence.map((e) => [e.id, e]));
+  const rootNode = nodeMap.get(rootId);
+  if (!rootNode) return { reachable: false, steps: [] };
+  if (targetNodeId === rootId) {
+    return { reachable: true, steps: [{ node: rootNode }] };
+  }
+
+  const adj = new Map<string, Array<{ nextId: string; edge: ImpactEdge }>>();
+  for (const e of analysis.edges) {
+    if (!adj.has(e.source)) adj.set(e.source, []);
+    if (!adj.has(e.target)) adj.set(e.target, []);
+    adj.get(e.source)!.push({ nextId: e.target, edge: e });
+    adj.get(e.target)!.push({ nextId: e.source, edge: e });
+  }
+
+  const visited = new Set<string>([rootId]);
+  const parent = new Map<string, { prevId: string; edge: ImpactEdge }>();
+  const queue = [rootId];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    if (curr === targetNodeId) break;
+    for (const neighbor of adj.get(curr) || []) {
+      if (!visited.has(neighbor.nextId)) {
+        visited.add(neighbor.nextId);
+        parent.set(neighbor.nextId, { prevId: curr, edge: neighbor.edge });
+        queue.push(neighbor.nextId);
+      }
+    }
+  }
+
+  if (!visited.has(targetNodeId)) {
+    const targetNode = nodeMap.get(targetNodeId);
+    return {
+      reachable: false,
+      steps: targetNode ? [{ node: targetNode }] : [],
+    };
+  }
+
+  const steps: ConnectionStep[] = [];
+  let cursor: string | undefined = targetNodeId;
+  while (cursor) {
+    const node = nodeMap.get(cursor);
+    const p = parent.get(cursor);
+    if (node) {
+      const evidence =
+        (p?.edge.evidenceId ? evMap.get(p.edge.evidenceId) : undefined) ||
+        node.evidenceIds.map((id) => evMap.get(id)).find(Boolean);
+      steps.unshift({ node, edge: p?.edge, evidence });
+    }
+    cursor = p?.prevId;
+  }
+  return { reachable: true, steps };
+}
+
 export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
   mode,
   issues,
@@ -57,12 +157,15 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState('ALL');
+  const [hopFilter, setHopFilter] = useState<'all' | 'direct' | 'indirect'>('all');
+  const [tierFilter, setTierFilter] = useState<'all' | 'verified' | 'inferred'>('all');
   const [selectedNode, setSelectedNode] = useState<ImpactNode | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<ImpactEdge | null>(null);
   const [drawerNode, setDrawerNode] = useState<ImpactNode | null>(null);
   const [drawerEdge, setDrawerEdge] = useState<ImpactEdge | null>(null);
   const [rightTab, setRightTab] = useState<'inspect' | 'evidence' | 'actions'>('inspect');
   const [expandedEvidenceId, setExpandedEvidenceId] = useState<string | null>(null);
+  const [showWhyConnected, setShowWhyConnected] = useState(false);
 
   const projects = useMemo(
     () => ['ALL', ...Array.from(new Set(issues.map((i) => i.projectKey)))],
@@ -107,8 +210,36 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
     return analysis.evidence.filter((ev) => activeInspectionNode.evidenceIds.includes(ev.id));
   }, [activeInspectionNode, analysis]);
 
+  const connectedComponentsCount = useMemo(
+    () => (analysis ? countConnectedComponents(analysis.nodes, analysis.edges) : 0),
+    [analysis]
+  );
+
+  const lastVerifiedTimestamp = useMemo(() => {
+    if (!analysis) return null;
+    const verifiedTimes = analysis.evidence
+      .filter((ev) => ev.verified && ev.timestamp)
+      .map((ev) => Date.parse(ev.timestamp!))
+      .filter((t) => Number.isFinite(t));
+    if (verifiedTimes.length > 0) {
+      return new Date(Math.max(...verifiedTimes)).toISOString();
+    }
+    return analysis.analyzedAt || null;
+  }, [analysis]);
+
+  const connectionPath = useMemo(() => {
+    if (!analysis || !activeInspectionNode) return null;
+    return findRealConnectionPath(analysis, activeInspectionNode.id);
+  }, [activeInspectionNode, analysis]);
+
+  const edgeEvidence = useMemo(() => {
+    if (!analysis || !selectedEdge) return [];
+    return analysis.evidence.filter((ev) => ev.id === selectedEdge.evidenceId);
+  }, [analysis, selectedEdge]);
+
   const handleSelectEdge = (edge: ImpactEdge) => {
     setSelectedEdge(edge);
+    setShowWhyConnected(false);
     setRightTab('inspect');
   };
 
@@ -182,6 +313,52 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
           </div>
         ) : null}
 
+        <div style={{ marginBottom: 14 }}>
+          <div className="rm-section-kicker" style={{ marginBottom: 6 }}>
+            Graph filters
+          </div>
+          <div style={{ display: 'grid', gap: 6 }}>
+            <div className="rm-filter-chips" role="group" aria-label="Filter graph by hop distance">
+              {(
+                [
+                  { id: 'all', label: 'All hops' },
+                  { id: 'direct', label: 'Direct' },
+                  { id: 'indirect', label: 'Indirect' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`rm-filter-chip ${hopFilter === opt.id ? 'active' : ''}`}
+                  aria-pressed={hopFilter === opt.id}
+                  onClick={() => setHopFilter(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="rm-filter-chips" role="group" aria-label="Filter graph by evidence tier">
+              {(
+                [
+                  { id: 'all', label: 'All tiers' },
+                  { id: 'verified', label: 'Observed' },
+                  { id: 'inferred', label: 'Inferred' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`rm-filter-chip ${tierFilter === opt.id ? 'active' : ''}`}
+                  aria-pressed={tierFilter === opt.id}
+                  onClick={() => setTierFilter(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
         <div className="rm-section-kicker" style={{ marginBottom: 6 }}>
           Workspace issues
         </div>
@@ -228,6 +405,7 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                 onClick={() => {
                   setSelectedNode(null);
                   setSelectedEdge(null);
+                  setShowWhyConnected(false);
                   onSelectAndAnalyze(issue.key);
                 }}
               >
@@ -255,7 +433,7 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
         {isAnalyzing ? (
           <div className="rm-card" style={{ minHeight: 540, padding: 24 }}>
             <div className="rm-flex-center" style={{ gap: 10, marginBottom: 16 }}>
-              <RippleMark size={28} animated />
+              <RippleMark size={28} animated variant="light" />
               <span className="rm-section-kicker">Tracing verified &amp; inferred impact ripples…</span>
             </div>
             <div className="rm-skeleton" style={{ height: 22, width: 240, marginBottom: 14 }} />
@@ -267,7 +445,7 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
             style={{ minHeight: 540, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           >
             <div style={{ textAlign: 'center', maxWidth: 420, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-              <RippleMark size={52} animated />
+              <RippleMark size={52} animated variant="light" />
               <h3 className="rm-editorial-heading" style={{ marginTop: 4 }}>Select or look up a Jira issue</h3>
               <p className="rm-muted" style={{ fontSize: 14, lineHeight: 1.55, margin: 0 }}>
                 RippleMap traverses verified Jira links, Confluence specs, and Teamwork Graph connections to visualize downstream impact.
@@ -283,9 +461,13 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
               analysis={analysis}
               selectedNodeId={activeInspectionNode?.id ?? null}
               selectedEdgeId={selectedEdge?.id ?? null}
+              externalHopFilter={hopFilter}
+              externalTierFilter={tierFilter}
+              onTierFilterChange={setTierFilter}
               onSelectNode={(node) => {
                 setSelectedEdge(null);
                 setSelectedNode(node);
+                setShowWhyConnected(false);
                 setRightTab('inspect');
               }}
               onSelectEdge={handleSelectEdge}
@@ -337,7 +519,7 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                     borderRight: idx < 3 ? '1px solid var(--rm-border)' : undefined,
                   }}
                 >
-                  <div className="rm-serif" style={{ fontWeight: 400, fontSize: 22, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums' }}>
+                  <div className="rm-serif" style={{ fontWeight: 600, fontSize: 21, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums' }}>
                     {stat.val}
                   </div>
                   <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>
@@ -345,6 +527,13 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+
+            <div className="rm-meta-line rm-mono" style={{ fontSize: 11, color: 'var(--rm-muted)' }}>
+              <span>{connectedComponentsCount} connected component{connectedComponentsCount === 1 ? '' : 's'}</span>
+              {lastVerifiedTimestamp && (
+                <span>Verified {new Date(lastVerifiedTimestamp).toLocaleString()}</span>
+              )}
             </div>
 
             {highestRiskDependency && (
@@ -419,8 +608,57 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                 </div>
                 <button
                   type="button"
+                  className="rm-why-btn"
+                  style={{ marginBottom: showWhyConnected ? 8 : 8 }}
+                  onClick={() => setShowWhyConnected((prev) => !prev)}
+                  aria-expanded={showWhyConnected}
+                >
+                  <GitBranch size={13} />
+                  <span>WHY IS THIS CONNECTED?</span>
+                </button>
+                {showWhyConnected && (
+                  <div className="rm-why-panel" style={{ marginBottom: 10 }}>
+                    <div className="rm-section-kicker" style={{ marginBottom: 6 }}>
+                      Direct link evidence
+                    </div>
+                    <div style={{ fontSize: 12.5, lineHeight: 1.5, marginBottom: 6 }}>
+                      Source: <strong className="rm-mono">{selectedEdge.sourceSystem}</strong> ·{' '}
+                      Tier: <strong>{selectedEdge.verified ? 'Observed' : 'Inferred'}</strong> ·{' '}
+                      Relationship: <span className="rm-mono">{selectedEdge.relationship}</span>
+                    </div>
+                    {edgeEvidence.length === 0 ? (
+                      <div className="rm-muted" style={{ fontSize: 12 }}>
+                        No standalone evidence record attached beyond this graph edge metadata.
+                      </div>
+                    ) : (
+                      <div className="rm-list-stack" style={{ gap: 6 }}>
+                        {edgeEvidence.map((ev) => (
+                          <div key={ev.id} className="rm-card-compact" style={{ padding: '7px 9px' }}>
+                            <div className="rm-flex-between" style={{ marginBottom: 2 }}>
+                              <strong style={{ fontSize: 12 }}>{ev.title}</strong>
+                              <span className="rm-mono rm-muted" style={{ fontSize: 10.5 }}>
+                                {ev.verified ? 'Observed' : 'Inferred'}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--rm-text-secondary)' }}>{ev.summary}</div>
+                            {ev.timestamp && (
+                              <div className="rm-muted rm-mono" style={{ fontSize: 10.5, marginTop: 3 }}>
+                                {new Date(ev.timestamp).toLocaleString()}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <button
+                  type="button"
                   className="rm-btn rm-btn-sm"
-                  onClick={() => setSelectedEdge(null)}
+                  onClick={() => {
+                    setSelectedEdge(null);
+                    setShowWhyConnected(false);
+                  }}
                 >
                   Back to node inspection
                 </button>
@@ -445,7 +683,7 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                       Expand drawer
                     </button>
                   </div>
-                  <div className="rm-serif" style={{ fontWeight: 400, fontSize: 21, lineHeight: 1.18, marginBottom: 8 }}>
+                  <div className="rm-serif" style={{ fontWeight: 600, fontSize: 20, lineHeight: 1.18, marginBottom: 8 }}>
                     {activeInspectionNode.label}
                   </div>
                   <div className="rm-flex-center" style={{ flexWrap: 'wrap', marginBottom: 9 }}>
@@ -471,6 +709,75 @@ export const ImpactExplorerPage: React.FC<ImpactExplorerPageProps> = ({
                     <div className="rm-muted rm-mono" style={{ fontSize: 10.5, marginBottom: 8 }}>
                       Last updated: {new Date(activeInspectionNode.updatedAt).toLocaleString()}
                     </div>
+                  )}
+
+                  {activeInspectionNode.id !== `issue:${analysis.rootIssue.key}` && (
+                    <>
+                      <button
+                        type="button"
+                        className="rm-why-btn"
+                        style={{ marginBottom: 8 }}
+                        onClick={() => setShowWhyConnected((prev) => !prev)}
+                        aria-expanded={showWhyConnected}
+                      >
+                        <GitBranch size={13} />
+                        <span>WHY IS THIS CONNECTED?</span>
+                      </button>
+
+                      {showWhyConnected && connectionPath && (
+                        <div className="rm-why-panel" style={{ marginBottom: 9 }}>
+                          <div className="rm-section-kicker" style={{ marginBottom: 6 }}>
+                            Verified BFS path from {analysis.rootIssue.key}
+                          </div>
+                          {!connectionPath.reachable ? (
+                            <div className="rm-muted" style={{ fontSize: 12 }}>
+                              No direct edge chain returned from {analysis.rootIssue.key} to{' '}
+                              <span className="rm-mono">{activeInspectionNode.key}</span> in the current graph snapshot.
+                            </div>
+                          ) : (
+                            <div className="rm-list-stack" style={{ gap: 6 }}>
+                              {connectionPath.steps.map((step, idx) => (
+                                <div key={`why-${step.node.id}`} style={{ fontSize: 12 }}>
+                                  {idx > 0 && step.edge && (
+                                    <div className="rm-muted rm-mono" style={{ fontSize: 10.5, marginBottom: 3, display: 'flex', alignItems: 'center', gap: 5 }}>
+                                      <ArrowRight size={11} />
+                                      <span>{step.edge.label}</span>
+                                      <span>· {step.edge.verified ? 'Observed' : 'Inferred'}</span>
+                                      <span>· {step.edge.sourceSystem}</span>
+                                    </div>
+                                  )}
+                                  <div className="rm-card-compact" style={{ padding: '6px 8px' }}>
+                                    <div className="rm-flex-between" style={{ gap: 6 }}>
+                                      <strong className="rm-mono" style={{ fontSize: 11.5 }}>{step.node.key}</strong>
+                                      <span className="rm-muted rm-mono" style={{ fontSize: 10.5 }}>
+                                        {step.node.verified ? 'Observed' : 'Inferred'}
+                                      </span>
+                                    </div>
+                                    {step.evidence ? (
+                                      <div style={{ fontSize: 11.5, color: 'var(--rm-text-secondary)', marginTop: 3 }}>
+                                        {step.evidence.summary}
+                                        {step.evidence.timestamp && (
+                                          <div className="rm-muted rm-mono" style={{ fontSize: 10, marginTop: 2 }}>
+                                            {new Date(step.evidence.timestamp).toLocaleString()}
+                                          </div>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <div className="rm-muted" style={{ fontSize: 11, marginTop: 2 }}>
+                                        Linked via graph structure ({step.node.sourceSystem}).
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                              <div className="rm-muted rm-mono" style={{ fontSize: 10.5, marginTop: 2 }}>
+                                Analysis confidence: {analysis.risk.confidenceLevel} ({analysis.risk.confidenceScore}%)
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
                   )}
 
                   <button

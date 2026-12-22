@@ -48,6 +48,18 @@ interface OverviewPageProps {
   onNavigate: (page: DashboardPage, opts?: { riskFilter?: 'attention' | 'all' }) => void;
 }
 
+interface RadarNodePoint {
+  id: string;
+  x: number;
+  y: number;
+  color: string;
+  tier: 'direct' | 'outer';
+  key: string;
+  label: string;
+  riskScore: number;
+  verified: boolean;
+}
+
 export const OverviewPage: React.FC<OverviewPageProps> = ({
   mode,
   runtimeState,
@@ -79,6 +91,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   const [sortBy, setSortBy] = useState<'date' | 'score' | 'deps'>('score');
   const [sortAsc, setSortAsc] = useState(false);
   const [showHowItWorks, setShowHowItWorks] = useState(false);
+  const [hoveredRadarNode, setHoveredRadarNode] = useState<RadarNodePoint | null>(null);
 
   const jiraStatus = integrations.find((i) => i.id === 'jira');
   const effectiveRuntime: AppRuntimeState =
@@ -108,17 +121,6 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
     ? null
     : history.filter((h) => h.riskLevel === 'High' || h.riskLevel === 'Critical').length;
 
-  const affectedReleasesSet = useMemo(() => {
-    const rels = new Set<string>();
-    if (releaseReport?.releaseName) rels.add(releaseReport.releaseName);
-    if (currentAnalysis) {
-      currentAnalysis.rootIssue.fixVersions.forEach((v) => v && rels.add(v));
-    }
-    return Array.from(rels);
-  }, [currentAnalysis, releaseReport]);
-
-  const affectedReleasesCount = liveDataUnavailable ? null : affectedReleasesSet.length;
-
   const unresolvedBlockersCount = liveDataUnavailable
     ? null
     : releaseReport
@@ -129,7 +131,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           ).length
         : 0;
 
-  const updatedDependenciesCount = liveDataUnavailable
+  const mappedDepsCount = liveDataUnavailable
     ? null
     : currentAnalysis
       ? currentAnalysis.nodes.filter((n) => n.id !== `issue:${currentAnalysis.rootIssue.key}`).length
@@ -172,6 +174,54 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
       .filter((n) => n.id !== `issue:${currentAnalysis.rootIssue.key}`)
       .sort((a, b) => b.riskScore - a.riskScore)
       .slice(0, 4);
+  }, [currentAnalysis]);
+
+  // Real-data orbital nodes for the Change Radar (never fabricated)
+  const radarNodes = useMemo<RadarNodePoint[]>(() => {
+    if (!currentAnalysis) return [];
+    const rootId = `issue:${currentAnalysis.rootIssue.key}`;
+    const others = currentAnalysis.nodes.filter((n) => n.id !== rootId).slice(0, 14);
+    const direct = others.filter((n) => n.tier === 'direct');
+    const outer = others.filter((n) => n.tier !== 'direct');
+    const colorFor = (lvl: string) =>
+      lvl === 'Critical'
+        ? '#C77968'
+        : lvl === 'High'
+          ? '#D18B70'
+          : lvl === 'Medium'
+            ? '#D6A968'
+            : '#72A894';
+
+    const pts: RadarNodePoint[] = [];
+    direct.forEach((n, idx) => {
+      const angle = (idx / Math.max(1, direct.length)) * Math.PI * 2 - Math.PI / 2;
+      pts.push({
+        id: n.id,
+        x: 170 + Math.cos(angle) * 68,
+        y: 132 + Math.sin(angle) * 62,
+        color: colorFor(n.riskLevel),
+        tier: 'direct',
+        key: n.key,
+        label: n.label,
+        riskScore: n.riskScore,
+        verified: n.verified,
+      });
+    });
+    outer.forEach((n, idx) => {
+      const angle = (idx / Math.max(1, outer.length)) * Math.PI * 2 - Math.PI / 4;
+      pts.push({
+        id: n.id,
+        x: 170 + Math.cos(angle) * 124,
+        y: 132 + Math.sin(angle) * 102,
+        color: colorFor(n.riskLevel),
+        tier: 'outer',
+        key: n.key,
+        label: n.label,
+        riskScore: n.riskScore,
+        verified: n.verified,
+      });
+    });
+    return pts;
   }, [currentAnalysis]);
 
   const handleReviewChangeSubmit = async (e: React.FormEvent) => {
@@ -242,175 +292,79 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
     }
   };
 
-  // Real-data orbital points for the hero ripple visualization (no fabricated nodes)
-  const heroRippleNodes = useMemo(() => {
-    if (!currentAnalysis) return [];
-    const rootId = `issue:${currentAnalysis.rootIssue.key}`;
-    const others = currentAnalysis.nodes.filter((n) => n.id !== rootId).slice(0, 12);
-    const direct = others.filter((n) => n.tier === 'direct');
-    const outer = others.filter((n) => n.tier !== 'direct');
-    const points: Array<{
-      id: string;
-      x: number;
-      y: number;
-      color: string;
-      tier: 'direct' | 'outer';
-      key: string;
-    }> = [];
-    const colorFor = (lvl: string) =>
-      lvl === 'Critical'
-        ? '#EF766E'
-        : lvl === 'High'
-          ? '#E77D69'
-          : lvl === 'Medium'
-            ? '#E7AC68'
-            : '#57C5A0';
-
-    direct.forEach((n, idx) => {
-      const a = (idx / Math.max(1, direct.length)) * Math.PI * 2 - Math.PI / 2;
-      points.push({
-        id: n.id,
-        x: 130 + Math.cos(a) * 52,
-        y: 100 + Math.sin(a) * 52,
-        color: colorFor(n.riskLevel),
-        tier: 'direct',
-        key: n.key,
-      });
-    });
-    outer.forEach((n, idx) => {
-      const a = (idx / Math.max(1, outer.length)) * Math.PI * 2 - Math.PI / 4;
-      points.push({
-        id: n.id,
-        x: 130 + Math.cos(a) * 86,
-        y: 100 + Math.sin(a) * 82,
-        color: colorFor(n.riskLevel),
-        tier: 'outer',
-        key: n.key,
-      });
-    });
-    return points;
-  }, [currentAnalysis]);
-
-  const riskyBarPct =
-    activeChangesCount && activeChangesCount > 0 && riskyChangesCount !== null
-      ? Math.min(100, Math.round((riskyChangesCount / activeChangesCount) * 100))
-      : 0;
-  const reviewedBarPct =
-    activeChangesCount && activeChangesCount > 0
-      ? Math.min(100, Math.round((history.length / activeChangesCount) * 100))
-      : 0;
-  const blockersBarPct =
-    unresolvedBlockersCount && unresolvedBlockersCount > 0
-      ? Math.min(100, unresolvedBlockersCount * 20)
-      : 0;
-  const releaseBarPct =
-    affectedReleasesCount && affectedReleasesCount > 0
-      ? Math.min(100, affectedReleasesCount * 33)
-      : 0;
-  const depsBarPct =
-    updatedDependenciesCount && updatedDependenciesCount > 0
-      ? Math.min(100, Math.round((updatedDependenciesCount / 20) * 100))
-      : 0;
-
   return (
-    <div className="rm-list-stack" style={{ gap: 20 }}>
-      {/* Observatory Glass Hero Masthead */}
-      <section className="rm-glass-hero" aria-labelledby="rm-desk-masthead">
-        <div className="rm-hero-grid">
-          <div className="rm-list-stack" style={{ gap: 14, minWidth: 0 }}>
-            <div className="rm-section-kicker" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 7 }}>
+    <div className="rm-list-stack" style={{ gap: 22 }}>
+      {/* A. Hero Introduction + B. Interactive Change Radar (Asymmetric Split) */}
+      <section className="rm-pulse-hero" aria-labelledby="rm-pulse-heading">
+        <div className="rm-list-stack" style={{ gap: 16, minWidth: 0, justifyContent: 'space-between' }}>
+          <div className="rm-list-stack" style={{ gap: 12 }}>
+            <div className="rm-meta-line rm-mono" style={{ fontSize: 11.5 }}>
               <span
-                className="rm-status-dot"
                 style={{
-                  background:
+                  color:
                     heroStatus.tone === 'connected'
-                      ? 'var(--rm-success)'
+                      ? '#89C4AE'
                       : heroStatus.tone === 'danger'
-                        ? 'var(--rm-danger)'
+                        ? '#F0A99A'
                         : heroStatus.tone === 'warning'
-                          ? 'var(--rm-warning)'
-                          : 'var(--rm-turquoise)',
-                  boxShadow:
-                    heroStatus.tone === 'connected'
-                      ? '0 0 8px rgba(87, 197, 160, 0.7)'
-                      : heroStatus.tone === 'danger'
-                        ? '0 0 8px rgba(239, 118, 110, 0.65)'
-                        : '0 0 8px rgba(101, 207, 203, 0.55)',
+                          ? '#EAC285'
+                          : '#98C4BE',
+                  fontWeight: 600,
                 }}
-              />
-              {effectiveRuntime === 'local_preview' || mode === 'demo' ? (
-                <span style={{ color: 'var(--rm-text-secondary)', fontWeight: 600 }}>
-                  {heroStatus.text}
-                </span>
-              ) : (
-                <>
-                  <span>{workspaceLabel}</span>
-                  <span>·</span>
-                  <strong
-                    style={{
-                      color:
-                        heroStatus.tone === 'connected'
-                          ? 'var(--rm-success)'
-                          : heroStatus.tone === 'danger'
-                            ? 'var(--rm-danger)'
-                            : 'var(--rm-warning)',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {heroStatus.text}
-                  </strong>
-                </>
-              )}
+              >
+                {effectiveRuntime === 'local_preview' || mode === 'demo'
+                  ? heroStatus.text
+                  : `${workspaceLabel} · ${heroStatus.text}`}
+              </span>
               {lastRefreshedAt && (
                 <>
-                  <span>·</span>
+                  <span aria-hidden="true">·</span>
                   <span>
-                    {mode === 'demo' ? 'Sample snapshot' : 'Updated'}{' '}
-                    {new Date(lastRefreshedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {mode === 'demo' ? 'Snapshot' : 'Updated'}{' '}
+                    {new Date(lastRefreshedAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
                   </span>
                 </>
               )}
               {pendingWatchAlerts > 0 && (
                 <>
-                  <span>·</span>
+                  <span aria-hidden="true">·</span>
                   <button
                     type="button"
                     style={{
                       background: 'none',
                       border: 'none',
                       padding: 0,
-                      color: 'var(--rm-persimmon)',
+                      color: '#F2B4A6',
                       font: 'inherit',
                       fontWeight: 600,
                       cursor: 'pointer',
                     }}
                     onClick={() => onNavigate('change-watch')}
                   >
-                    {pendingWatchAlerts} unread watch alert{pendingWatchAlerts === 1 ? '' : 's'}
+                    {pendingWatchAlerts} unread alert{pendingWatchAlerts === 1 ? '' : 's'}
                   </button>
                 </>
               )}
             </div>
 
-            <h2
-              id="rm-desk-masthead"
-              className="rm-editorial-heading"
-              style={{
-                fontSize: 'clamp(1.85rem, 2vw + 1.05rem, 2.55rem)',
-                lineHeight: 1.08,
-                maxWidth: '28ch',
-              }}
-            >
-              What changed, what it affects, and whether your release is <em>safe to ship</em>.
+            <h2 id="rm-pulse-heading" className="rm-pulse-title">
+              See what moves when <em>engineering changes</em>.
             </h2>
 
-            <div className="rm-flex-center" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <p className="rm-editorial-lead">
+              Evidence-backed change impact intelligence connecting Jira issues, downstream services, teams, Confluence specifications, and release decisions.
+            </p>
+
+            <div className="rm-flex-center" style={{ gap: 10, flexWrap: 'wrap', paddingTop: 2 }}>
               <button
                 type="button"
                 className="rm-btn rm-btn-primary"
                 onClick={() => onNavigate('explorer')}
               >
-                <Compass size={14} />
+                <Compass size={15} />
                 <span>Open Impact Explorer</span>
               </button>
               <button
@@ -418,7 +372,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                 className="rm-btn"
                 onClick={() => onNavigate('readiness')}
               >
-                <Rocket size={14} />
+                <Rocket size={15} />
                 <span>Release Readiness</span>
               </button>
               <button
@@ -427,24 +381,27 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                 onClick={onExploreSample}
               >
                 <Play size={13} />
-                <span>Explore PAY-104 sample</span>
+                <span>Guided walkthrough</span>
               </button>
             </div>
+          </div>
 
+          {/* Inline Jira issue quick lookup */}
+          <div className="rm-list-stack" style={{ gap: 8 }}>
             <form
               onSubmit={handleReviewChangeSubmit}
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'minmax(145px, 185px) 124px minmax(170px, 1fr) auto',
+                gridTemplateColumns: 'minmax(135px, 165px) 118px minmax(150px, 1fr) auto',
                 gap: 8,
                 alignItems: 'center',
-                paddingTop: 6,
-                borderTop: '1px solid rgba(255, 255, 255, 0.085)',
+                paddingTop: 12,
+                borderTop: '1px solid var(--rm-dark-border-soft)',
               }}
             >
               <input
                 className="rm-input rm-mono"
-                placeholder="Key (e.g. PAY-104)"
+                placeholder="Key (PAY-104)"
                 value={issueKeyInput}
                 onChange={(e) => {
                   setIssueKeyInput(e.target.value.toUpperCase());
@@ -452,7 +409,6 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                 }}
                 aria-label="Jira issue key input"
               />
-
               <select
                 className="rm-select"
                 value={projectFilter}
@@ -468,7 +424,6 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                   </option>
                 ))}
               </select>
-
               <select
                 className="rm-select"
                 value={selectedExistingKey}
@@ -481,22 +436,21 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
               >
                 <option value="">
                   {filteredSelectorIssues.length > 0
-                    ? 'Or pick a workspace issue...'
-                    : 'No workspace issues listed'}
+                    ? 'Pick a workspace issue...'
+                    : 'No issues listed'}
                 </option>
                 {filteredSelectorIssues.map((i) => (
                   <option key={i.key} value={i.key}>
-                    {i.key} — {i.summary.slice(0, 54)}
+                    {i.key} — {i.summary.slice(0, 46)}
                   </option>
                 ))}
               </select>
-
               <button
                 type="submit"
                 className="rm-btn"
                 disabled={isCheckingIssue || isLoading}
               >
-                <span>{isCheckingIssue ? 'Verifying...' : 'Inspect'}</span>
+                <span>{isCheckingIssue ? 'Checking...' : 'Inspect'}</span>
                 <ArrowRight size={14} />
               </button>
             </form>
@@ -507,227 +461,183 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                 <span>{lookupError}</span>
               </div>
             )}
-
             {verifiedPreview && (
               <div className="rm-alert rm-alert-success">
                 <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 1 }} />
                 <span>
-                  Verified <strong className="rm-mono">{verifiedPreview.key}</strong> ({verifiedPreview.status} · {verifiedPreview.priority}): {verifiedPreview.summary}
+                  Verified <strong className="rm-mono">{verifiedPreview.key}</strong> ({verifiedPreview.status} · {verifiedPreview.priority})
                 </span>
               </div>
             )}
           </div>
+        </div>
 
-          {/* Right Observatory Ripple Visual — strictly real data */}
-          <div
-            className="rm-hero-visual"
-            style={{ flexDirection: 'column', padding: '14px 16px', gap: 6, cursor: currentAnalysis ? 'pointer' : 'default' }}
-            onClick={() => currentAnalysis && onNavigate('explorer')}
-            role={currentAnalysis ? 'button' : undefined}
-            tabIndex={currentAnalysis ? 0 : undefined}
-            onKeyDown={(e) => {
-              if (currentAnalysis && (e.key === 'Enter' || e.key === ' ')) {
-                e.preventDefault();
-                onNavigate('explorer');
-              }
-            }}
-            aria-label={currentAnalysis ? `Open dependency graph for ${currentAnalysis.rootIssue.key}` : undefined}
-          >
-            {currentAnalysis ? (
-              <svg width="100%" height="196" viewBox="0 0 260 200" aria-hidden="true">
-                <circle cx="130" cy="100" r="88" fill="none" stroke="rgba(160,172,166,0.16)" strokeWidth="1" strokeDasharray="3 5" />
-                <circle cx="130" cy="100" r="54" fill="none" stroke="rgba(101,207,203,0.28)" strokeWidth="1.1" strokeDasharray="2 4" />
-                <circle cx="130" cy="100" r="24" fill="rgba(87,197,160,0.12)" stroke="rgba(87,197,160,0.5)" strokeWidth="1.2" />
-                {heroRippleNodes.map((pt) => (
-                  <g key={pt.id}>
-                    <line
-                      x1="130"
-                      y1="100"
-                      x2={pt.x}
-                      y2={pt.y}
-                      stroke={pt.color}
-                      strokeOpacity={pt.tier === 'direct' ? 0.36 : 0.2}
-                      strokeWidth="1"
-                      strokeDasharray={pt.tier === 'outer' ? '2 3' : undefined}
-                    />
-                    <circle cx={pt.x} cy={pt.y} r={pt.tier === 'direct' ? 4.8 : 3.6} fill={pt.color} fillOpacity="0.92" />
-                  </g>
-                ))}
-                <circle cx="130" cy="100" r="8" fill="#57C5A0" />
-                <circle cx="130" cy="100" r="3.2" fill="#F1F0E9" />
-              </svg>
-            ) : (
-              <div style={{ padding: '26px 0' }}>
-                <RippleMark size={86} animated />
-              </div>
-            )}
-            <div className="rm-mono" style={{ fontSize: 10.5, color: 'var(--rm-muted)', textAlign: 'center', letterSpacing: '0.04em' }}>
-              {currentAnalysis
-                ? `${currentAnalysis.rootIssue.key} · ${currentAnalysis.nodes.length - 1} connected · risk ${currentAnalysis.risk.overallScore}/100`
-                : 'OBSERVATORY READY · SELECT AN ISSUE'}
+        {/* B. Change Radar — Interactive concentric ripple network built strictly from real analysis */}
+        <div
+          className="rm-radar-stage"
+          onClick={() => currentAnalysis && onNavigate('explorer')}
+          role={currentAnalysis ? 'button' : undefined}
+          tabIndex={currentAnalysis ? 0 : undefined}
+          onKeyDown={(e) => {
+            if (currentAnalysis && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              onNavigate('explorer');
+            }
+          }}
+          style={{ cursor: currentAnalysis ? 'pointer' : 'default' }}
+          aria-label={
+            currentAnalysis
+              ? `Change radar for ${currentAnalysis.rootIssue.key} — click to open Impact Explorer`
+              : 'Change radar awaiting issue selection'
+          }
+        >
+          <div className="rm-flex-between" style={{ width: '100%', zIndex: 2, marginBottom: 4 }}>
+            <span className="rm-mono" style={{ fontSize: 11, color: '#89C4AE' }}>
+              Change Radar
+            </span>
+            <span className="rm-mono" style={{ fontSize: 11, color: '#B8C9BE' }}>
+              {currentAnalysis ? `${currentAnalysis.rootIssue.key} · Risk ${currentAnalysis.risk.overallScore}/100` : 'No active review'}
+            </span>
+          </div>
+
+          {currentAnalysis ? (
+            <svg width="100%" height="248" viewBox="0 0 340 264" style={{ maxWidth: 380 }}>
+              <ellipse cx="170" cy="132" rx="124" ry="102" fill="none" stroke="rgba(184,201,190,0.18)" strokeWidth="1" strokeDasharray="3 6" />
+              <ellipse cx="170" cy="132" rx="68" ry="62" fill="none" stroke="rgba(118,168,160,0.38)" strokeWidth="1.15" strokeDasharray="2 5" />
+              <circle cx="170" cy="132" r="26" fill="rgba(114,168,148,0.16)" stroke="rgba(114,168,148,0.52)" strokeWidth="1.2" />
+              {radarNodes.map((pt) => (
+                <g
+                  key={pt.id}
+                  onMouseEnter={() => setHoveredRadarNode(pt)}
+                  onMouseLeave={() => setHoveredRadarNode((c) => (c?.id === pt.id ? null : c))}
+                >
+                  <line
+                    x1="170"
+                    y1="132"
+                    x2={pt.x}
+                    y2={pt.y}
+                    stroke={pt.color}
+                    strokeOpacity={hoveredRadarNode?.id === pt.id ? 0.94 : pt.tier === 'direct' ? 0.5 : 0.28}
+                    strokeWidth={hoveredRadarNode?.id === pt.id ? 1.85 : 1.05}
+                    strokeDasharray={!pt.verified ? '3 3' : undefined}
+                  />
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={hoveredRadarNode?.id === pt.id ? 7 : pt.tier === 'direct' ? 5.2 : 4}
+                    fill={pt.color}
+                    stroke="#1C2B28"
+                    strokeWidth={1.3}
+                    fillOpacity={0.96}
+                  />
+                  {pt.tier === 'direct' && (
+                    <text
+                      x={pt.x}
+                      y={pt.y - 9}
+                      textAnchor="middle"
+                      fill="#F2F1E9"
+                      fontSize="9"
+                      fontWeight="500"
+                      fontFamily="'IBM Plex Mono', ui-monospace, monospace"
+                    >
+                      {pt.key.slice(0, 10)}
+                    </text>
+                  )}
+                </g>
+              ))}
+              <circle cx="170" cy="132" r="9.5" fill="#72A894" stroke="#1C2B28" strokeWidth="1.6" />
+              <circle cx="170" cy="132" r="3.4" fill="#F2F1E9" />
+            </svg>
+          ) : (
+            <div style={{ padding: '44px 0' }}>
+              <RippleMark size={88} animated variant="dark" />
             </div>
+          )}
+
+          <div
+            className="rm-mono"
+            style={{
+              fontSize: 11,
+              color: hoveredRadarNode ? '#F2F1E9' : '#B8C9BE',
+              textAlign: 'center',
+              minHeight: 18,
+            }}
+          >
+            {hoveredRadarNode
+              ? `${hoveredRadarNode.key} · ${hoveredRadarNode.verified ? 'Observed' : 'Inferred'} · risk ${hoveredRadarNode.riskScore}`
+              : currentAnalysis
+                ? `${currentAnalysis.nodes.length - 1} connected entities · ${currentAnalysis.risk.confidenceScore}% evidence confidence · click to explore`
+                : 'Select a Jira issue to map its ripple network'}
           </div>
         </div>
       </section>
 
-      {/* Hairline-Divided Glass Signal Strip with Contextual Signal Bars (Real Data Only) */}
-      <section className="rm-signal-strip" aria-label="Engineering signals">
-        <button
-          type="button"
-          className="rm-signal-item"
-          onClick={() => onNavigate('explorer')}
-        >
-          <span className="rm-stat-label">
-            <span className="rm-stat-dot" style={{ background: 'var(--rm-turquoise)' }} />
+      {/* Warm Ivory Metrics Strip — deliberate transition from dark hero to light workspace */}
+      <section className="rm-ivory-metrics" aria-label="Workspace engineering signals">
+        <button type="button" className="rm-ivory-metric-cell" onClick={() => onNavigate('explorer')}>
+          <div className="rm-stat-label">
+            <span className="rm-stat-dot" style={{ background: 'var(--rm-primary)' }} />
             Active changes
-          </span>
-          <span className="rm-stat-value">
-            {activeChangesCount === null ? '—' : activeChangesCount}
-          </span>
-          <span className="rm-stat-foot">
-            {liveDataUnavailable ? 'Jira unavailable' : `${history.length} reviewed`}
-          </span>
-          <span className="rm-stat-bar">
-            <span className="rm-stat-bar-fill" style={{ width: `${reviewedBarPct}%`, background: 'var(--rm-turquoise)' }} />
-          </span>
+          </div>
+          <div className="rm-stat-value" style={{ marginTop: 4 }}>{activeChangesCount ?? '—'}</div>
+          <div className="rm-stat-foot">Tracked across workspace</div>
         </button>
-
         <button
           type="button"
-          className="rm-signal-item"
+          className="rm-ivory-metric-cell"
           onClick={() => onNavigate('risk', { riskFilter: 'attention' })}
         >
-          <span className="rm-stat-label">
-            <span
-              className="rm-stat-dot"
-              style={{ background: riskyChangesCount && riskyChangesCount > 0 ? 'var(--rm-danger)' : 'var(--rm-success)' }}
-            />
-            Risky changes
-          </span>
-          <span
+          <div className="rm-stat-label">
+            <span className="rm-stat-dot" style={{ background: 'var(--rm-coral)' }} />
+            High or critical
+          </div>
+          <div
             className="rm-stat-value"
-            style={{
-              color: riskyChangesCount && riskyChangesCount > 0 ? 'var(--rm-danger)' : undefined,
-            }}
+            style={{ marginTop: 4, color: riskyChangesCount && riskyChangesCount > 0 ? 'var(--rm-danger)' : undefined }}
           >
-            {riskyChangesCount === null ? '—' : riskyChangesCount}
-          </span>
-          <span className="rm-stat-foot">High or Critical score</span>
-          <span className="rm-stat-bar">
-            <span
-              className="rm-stat-bar-fill"
-              style={{
-                width: `${riskyBarPct}%`,
-                background: riskyChangesCount && riskyChangesCount > 0 ? 'var(--rm-danger)' : 'var(--rm-success)',
-              }}
-            />
-          </span>
+            {riskyChangesCount ?? '—'}
+          </div>
+          <div className="rm-stat-foot">Require focused review</div>
         </button>
-
         <button
           type="button"
-          className="rm-signal-item"
-          onClick={() => onNavigate('readiness')}
-        >
-          <span className="rm-stat-label">
-            <span className="rm-stat-dot" style={{ background: 'var(--rm-warning)' }} />
-            Affected releases
-          </span>
-          <span className="rm-stat-value">
-            {affectedReleasesCount === null ? '—' : affectedReleasesCount}
-          </span>
-          <span className="rm-stat-foot">
-            {affectedReleasesSet[0] ? affectedReleasesSet[0] : 'No version scoped'}
-          </span>
-          <span className="rm-stat-bar">
-            <span className="rm-stat-bar-fill" style={{ width: `${releaseBarPct}%`, background: 'var(--rm-warning)' }} />
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="rm-signal-item"
+          className="rm-ivory-metric-cell"
           onClick={() => onNavigate(releaseReport ? 'readiness' : 'risk')}
         >
-          <span className="rm-stat-label">
-            <span
-              className="rm-stat-dot"
-              style={{
-                background:
-                  unresolvedBlockersCount && unresolvedBlockersCount > 0
-                    ? 'var(--rm-high)'
-                    : 'var(--rm-success)',
-              }}
-            />
-            Unresolved blockers
-          </span>
-          <span
+          <div className="rm-stat-label">
+            <span className="rm-stat-dot" style={{ background: 'var(--rm-amber)' }} />
+            Open blockers
+          </div>
+          <div
             className="rm-stat-value"
-            style={{
-              color:
-                unresolvedBlockersCount && unresolvedBlockersCount > 0
-                  ? 'var(--rm-high)'
-                  : undefined,
-            }}
+            style={{ marginTop: 4, color: unresolvedBlockersCount && unresolvedBlockersCount > 0 ? 'var(--rm-warning-ink)' : undefined }}
           >
-            {unresolvedBlockersCount === null ? '—' : unresolvedBlockersCount}
-          </span>
-          <span className="rm-stat-foot">
-            {releaseReport
-              ? `In ${releaseReport.projectKey} readiness`
-              : currentAnalysis
-                ? `Blocking links on ${currentAnalysis.rootIssue.key}`
-                : 'No active review'}
-          </span>
-          <span className="rm-stat-bar">
-            <span
-              className="rm-stat-bar-fill"
-              style={{
-                width: `${blockersBarPct}%`,
-                background:
-                  unresolvedBlockersCount && unresolvedBlockersCount > 0
-                    ? 'var(--rm-high)'
-                    : 'var(--rm-success)',
-              }}
-            />
-          </span>
+            {unresolvedBlockersCount ?? '—'}
+          </div>
+          <div className="rm-stat-foot">Active release conditions</div>
         </button>
-
-        <button
-          type="button"
-          className="rm-signal-item"
-          onClick={() => onNavigate('explorer')}
-        >
-          <span className="rm-stat-label">
-            <span className="rm-stat-dot" style={{ background: 'var(--rm-primary)' }} />
-            Mapped dependencies
-          </span>
-          <span className="rm-stat-value">
-            {updatedDependenciesCount === null ? '—' : updatedDependenciesCount}
-          </span>
-          <span className="rm-stat-foot">
-            {currentAnalysis ? `Connected to ${currentAnalysis.rootIssue.key}` : 'Total reviewed'}
-          </span>
-          <span className="rm-stat-bar">
-            <span className="rm-stat-bar-fill" style={{ width: `${depsBarPct}%`, background: 'var(--rm-primary)' }} />
-          </span>
+        <button type="button" className="rm-ivory-metric-cell" onClick={() => onNavigate('explorer')}>
+          <div className="rm-stat-label">
+            <span className="rm-stat-dot" style={{ background: 'var(--rm-teal)' }} />
+            Mapped nodes
+          </div>
+          <div className="rm-stat-value" style={{ marginTop: 4, color: 'var(--rm-primary)' }}>
+            {mappedDepsCount ?? '—'}
+          </div>
+          <div className="rm-stat-foot">Connected entities in graph</div>
         </button>
       </section>
 
       {/* First-Time Live Onboarding */}
       {mode === 'live' && history.length === 0 ? (
-        <section className="rm-card" style={{ padding: 24 }}>
+        <section className="rm-card" style={{ padding: 26 }}>
           <h3 className="rm-editorial-heading" style={{ marginBottom: 8 }}>
             {jiraConnected ? (
-              <>
-                Workspace connected. Run your first <em>evidence-backed</em> review.
-              </>
+              <>Workspace connected. Run your first <em>evidence-backed</em> review.</>
+            ) : jiraStatus?.status === 'awaiting_authorization' ? (
+              'Jira authorization required before live reviews.'
             ) : (
-              <>
-                {jiraStatus?.status === 'awaiting_authorization'
-                  ? 'Jira authorization required before live reviews.'
-                  : 'Jira connection unavailable in this session.'}
-              </>
+              'Jira connection unavailable in this session.'
             )}
           </h3>
           <p className="rm-editorial-lead" style={{ marginBottom: 20 }}>
@@ -739,31 +649,29 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                 <Search size={14} color="var(--rm-primary)" />
                 <span>Inspect a Jira change</span>
               </div>
-              <div className="rm-muted" style={{ fontSize: 12.5 }}>
+              <div className="rm-muted" style={{ fontSize: 13 }}>
                 Trace links, components, Confluence docs, and team exposure for any accessible Jira issue.
               </div>
             </div>
-
             <div className="rm-card-compact">
               <div className="rm-flex-center" style={{ marginBottom: 6, fontWeight: 600 }}>
                 <Compass size={14} color="var(--rm-primary)" />
                 <span>Explore sample organization</span>
               </div>
-              <div className="rm-muted" style={{ fontSize: 12.5, marginBottom: 10 }}>
+              <div className="rm-muted" style={{ fontSize: 13, marginBottom: 10 }}>
                 Walk through PAY-104 across PAYMENTS, AUTH, CHECKOUT, and PLATFORM without touching live Jira.
               </div>
               <button type="button" className="rm-btn rm-btn-sm" onClick={onExploreSample}>
                 Open Demo Mode
               </button>
             </div>
-
             <div className="rm-card-compact">
               <div className="rm-flex-center" style={{ marginBottom: 6, fontWeight: 600 }}>
                 <BookOpen size={14} color="var(--rm-primary)" />
                 <span>How evidence is classified</span>
               </div>
-              <div className="rm-muted" style={{ fontSize: 12.5, marginBottom: 10 }}>
-                Solid observed edges come from Jira, Confluence, or Teamwork Graph; dashed edges are inferred heuristics.
+              <div className="rm-muted" style={{ fontSize: 13, marginBottom: 10 }}>
+                Solid edges come from Jira, Confluence, or Teamwork Graph; dashed edges are inferred heuristics.
               </div>
               <button
                 type="button"
@@ -774,7 +682,6 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
               </button>
             </div>
           </div>
-
           {showHowItWorks && (
             <div className="rm-alert rm-alert-info" style={{ marginTop: 14 }}>
               <div>
@@ -784,13 +691,12 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           )}
         </section>
       ) : (
-        /* Asymmetric Editorial Change Desk */
+        /* C. Priority Queue & D. Release Outlook (Asymmetric Grid) */
         <div className="rm-desk-grid">
-          {/* LEFT COLUMN — Important Changes Ledger */}
           <section className="rm-card">
             <div className="rm-card-header" style={{ flexWrap: 'wrap' }}>
               <div>
-                <div className="rm-section-kicker">Priority Ledger</div>
+                <div className="rm-muted" style={{ fontSize: 12 }}>Priority queue</div>
                 <h3 className="rm-editorial-heading" style={{ marginTop: 2 }}>
                   Important changes
                 </h3>
@@ -812,7 +718,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                   aria-label="Filter changes by risk classification"
                 >
                   <option value="ALL">All severities</option>
-                  <option value="HIGH_CRIT">High & Critical</option>
+                  <option value="HIGH_CRIT">High &amp; Critical</option>
                 </select>
               </div>
             </div>
@@ -827,7 +733,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                   <thead>
                     <tr>
                       <th>Issue</th>
-                      <th>Summary</th>
+                      <th>Summary &amp; Service</th>
                       <th>
                         <button type="button" onClick={() => toggleSort('score')}>
                           Risk <ArrowDownUp size={11} />
@@ -835,10 +741,10 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                       </th>
                       <th>
                         <button type="button" onClick={() => toggleSort('deps')}>
-                          Affected <ArrowDownUp size={11} />
+                          Blast Radius <ArrowDownUp size={11} />
                         </button>
                       </th>
-                      <th>Decision</th>
+                      <th>Status</th>
                       <th style={{ textAlign: 'right' }}>
                         <button type="button" onClick={() => toggleSort('date')}>
                           Updated <ArrowDownUp size={11} />
@@ -859,12 +765,14 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                             <div className="rm-mono" style={{ fontWeight: 600, fontSize: 13 }}>
                               {item.issueKey}
                             </div>
-                            <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>
-                              {item.projectKey}
-                            </div>
                           </td>
-                          <td style={{ maxWidth: 320 }}>
-                            <div style={{ fontWeight: 500, fontSize: 14, lineHeight: 1.4 }}>{item.issueSummary}</div>
+                          <td style={{ maxWidth: 340 }}>
+                            <div style={{ fontWeight: 500, fontSize: 14, lineHeight: 1.4 }}>
+                              {item.issueSummary}
+                            </div>
+                            <div className="rm-meta-line rm-mono" style={{ fontSize: 11.5, marginTop: 2 }}>
+                              <span>{item.projectKey}</span>
+                            </div>
                           </td>
                           <td>
                             <RiskBadge level={item.riskLevel} score={item.overallScore} />
@@ -878,7 +786,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                           <td style={{ whiteSpace: 'nowrap' }}>
                             <span
                               style={{
-                                fontSize: 12,
+                                fontSize: 12.5,
                                 fontWeight: 500,
                                 color:
                                   decision === 'Approved' || decision === 'Verified'
@@ -906,12 +814,12 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
             )}
           </section>
 
-          {/* RIGHT COLUMN — Release Attention & Dependency Hotspots */}
-          <div className="rm-list-stack" style={{ gap: 16 }}>
+          {/* Right column: Release Outlook & Dependency Hotspots */}
+          <div className="rm-list-stack" style={{ gap: 18 }}>
             <section className="rm-card">
-              <div className="rm-card-header" style={{ marginBottom: 10 }}>
+              <div className="rm-card-header" style={{ marginBottom: 12 }}>
                 <div>
-                  <div className="rm-section-kicker">Release Attention</div>
+                  <div className="rm-muted" style={{ fontSize: 12 }}>Release outlook</div>
                   <h3 className="rm-editorial-heading" style={{ marginTop: 2 }}>
                     {releaseReport ? releaseReport.releaseName : 'Release evaluation'}
                   </h3>
@@ -921,15 +829,15 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                   className="rm-btn rm-btn-sm"
                   onClick={() => onNavigate('readiness')}
                 >
-                  <span>Inspect</span>
+                  <span>Open decision</span>
                 </button>
               </div>
 
               {releaseReport ? (
-                <div className="rm-list-stack" style={{ gap: 10 }}>
-                  <div className="rm-flex-center" style={{ flexWrap: 'wrap', gap: 6 }}>
+                <div className="rm-list-stack" style={{ gap: 12 }}>
+                  <div className="rm-meta-line">
                     <span
-                      className={`rm-badge ${
+                      className={`rm-badge rm-mono ${
                         releaseReport.classification === 'READY'
                           ? 'rm-badge-low'
                           : releaseReport.classification === 'AT_RISK'
@@ -941,30 +849,26 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                     >
                       {releaseReport.classification.replace('_', ' ')}
                     </span>
-                    <span className="rm-muted rm-mono" style={{ fontSize: 11.5 }}>
+                    <span className="rm-mono" style={{ fontSize: 11.5 }}>
                       {releaseReport.projectKey} · {releaseReport.evidenceCoverage.coveragePercent}% evidence
+                      {releaseReport.isDemoData ? ' · Sample data' : ''}
                     </span>
-                    {releaseReport.isDemoData && (
-                      <span className="rm-muted rm-mono" style={{ fontSize: 10.5 }}>
-                        (DEMO)
-                      </span>
-                    )}
                   </div>
 
-                  <div style={{ fontSize: 12.5, color: 'var(--rm-text-secondary)' }}>
+                  <div style={{ fontSize: 13.5, lineHeight: 1.55, color: 'var(--rm-text-secondary)' }}>
                     {releaseReport.readinessSummary}
                   </div>
 
                   {releaseReport.blockingConditions.length > 0 && (
-                    <div style={{ borderTop: '1px solid var(--rm-border)', paddingTop: 9 }}>
-                      <div className="rm-section-kicker" style={{ marginBottom: 6 }}>
-                        Why it needs attention
+                    <div style={{ borderTop: '1px solid var(--rm-border)', paddingTop: 10 }}>
+                      <div className="rm-muted" style={{ fontSize: 12, marginBottom: 8 }}>
+                        Active blockers ({releaseReport.blockingConditions.length})
                       </div>
-                      <div className="rm-list-stack" style={{ gap: 6 }}>
+                      <div className="rm-list-stack" style={{ gap: 8 }}>
                         {releaseReport.blockingConditions.slice(0, 3).map((b) => (
-                          <div key={b.id} style={{ fontSize: 12 }}>
-                            <strong style={{ color: 'var(--rm-danger)' }}>{b.title}</strong>
-                            <div className="rm-muted" style={{ fontSize: 11.5 }}>
+                          <div key={b.id} style={{ fontSize: 13 }}>
+                            <strong style={{ color: 'var(--rm-danger)', fontWeight: 600 }}>{b.title}</strong>
+                            <div className="rm-muted rm-mono" style={{ fontSize: 11.5, marginTop: 2 }}>
                               {b.sourceKeys.length > 0 ? `${b.sourceKeys.join(', ')} · ` : ''}
                               {b.ruleId}
                             </div>
@@ -975,7 +879,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="rm-muted" style={{ fontSize: 12.5 }}>
+                <div className="rm-muted" style={{ fontSize: 13.5 }}>
                   Run a release readiness review to surface blocking dependencies, missing Passports, and ship conditions.
                 </div>
               )}
@@ -984,12 +888,12 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
             <section className="rm-card">
               <div className="rm-card-header" style={{ marginBottom: 10 }}>
                 <div>
-                  <div className="rm-section-kicker">Topology Exposure</div>
+                  <div className="rm-muted" style={{ fontSize: 12 }}>Topology exposure</div>
                   <h3 className="rm-editorial-heading" style={{ marginTop: 2 }}>
                     Hotspots{currentAnalysis ? (
                       <>
                         {' '}
-                        <span className="rm-mono rm-muted" style={{ fontSize: 13 }}>
+                        <span className="rm-mono rm-muted" style={{ fontSize: 13, fontWeight: 500 }}>
                           {currentAnalysis.rootIssue.key}
                         </span>
                       </>
@@ -1001,12 +905,12 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                   className="rm-btn rm-btn-sm"
                   onClick={() => onNavigate('explorer')}
                 >
-                  <span>Open graph</span>
+                  <span>Explore graph</span>
                 </button>
               </div>
 
               {hotspots.length === 0 ? (
-                <div className="rm-muted" style={{ fontSize: 12.5 }}>
+                <div className="rm-muted" style={{ fontSize: 13 }}>
                   Select a Jira change to inspect its highest-risk downstream dependencies.
                 </div>
               ) : (
@@ -1018,13 +922,13 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                       style={{ cursor: 'pointer' }}
                       onClick={() => onNavigate('explorer')}
                     >
-                      <div className="rm-flex-between" style={{ marginBottom: 2 }}>
+                      <div className="rm-flex-between" style={{ marginBottom: 3 }}>
                         <strong className="rm-mono" style={{ fontSize: 12.5 }}>
                           {node.key}
                         </strong>
                         <RiskBadge level={node.riskLevel} score={node.riskScore} />
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--rm-text-secondary)' }}>
+                      <div style={{ fontSize: 12.5, lineHeight: 1.48, color: 'var(--rm-text-secondary)' }}>
                         {node.impactExplanation}
                       </div>
                     </div>
@@ -1036,13 +940,13 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
         </div>
       )}
 
-      {/* Chronological Recent Activity Ledger */}
+      {/* E. Recent Engineering Activity Ledger */}
       <section className="rm-card">
         <div className="rm-card-header">
           <div>
-            <div className="rm-section-kicker">Audit Log</div>
+            <div className="rm-muted" style={{ fontSize: 12 }}>Chronological ledger</div>
             <h3 className="rm-editorial-heading" style={{ marginTop: 2 }}>
-              Recent activity
+              Recent engineering activity
             </h3>
           </div>
           <button
@@ -1054,7 +958,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           </button>
         </div>
         {activity.length === 0 ? (
-          <div className="rm-muted" style={{ fontSize: 12.5 }}>
+          <div className="rm-muted" style={{ fontSize: 13 }}>
             No recorded activity yet.
           </div>
         ) : (
@@ -1063,21 +967,28 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
               <div
                 key={ev.id}
                 className="rm-ledger-row rm-flex-between"
-                style={{ flexWrap: 'wrap', alignItems: 'baseline' }}
+                style={{ flexWrap: 'wrap', alignItems: 'baseline', cursor: 'pointer' }}
+                onClick={() => onStartReview(ev.issueKey)}
               >
                 <div style={{ minWidth: 240, flex: 1 }}>
-                  <div className="rm-flex-center" style={{ flexWrap: 'wrap', gap: 8 }}>
-                    <strong style={{ fontSize: 14, fontWeight: 600 }}>{ev.title}</strong>
-                    <span className="rm-muted rm-mono" style={{ fontSize: 11.5 }}>
-                      {ev.type === 'task_created' ? 'JIRA WRITE' : ev.type.replace('_', ' ').toUpperCase()}
-                      {ev.mode === 'demo' ? ' · DEMO' : ''}
+                  <div className="rm-meta-line" style={{ gap: 8 }}>
+                    <strong style={{ fontSize: 14, fontWeight: 600, color: 'var(--rm-text)' }}>
+                      {ev.title}
+                    </strong>
+                    <span className="rm-mono" style={{ fontSize: 11.5 }}>
+                      {ev.issueKey}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="rm-mono" style={{ fontSize: 11.5 }}>
+                      {ev.type === 'task_created' ? 'Jira write' : ev.type.replace('_', ' ')}
+                      {ev.mode === 'demo' ? ' · Sample' : ''}
                     </span>
                   </div>
                   <div className="rm-muted" style={{ fontSize: 13.5, lineHeight: 1.5, marginTop: 3 }}>
                     {ev.detail}
                   </div>
                 </div>
-                <span className="rm-muted rm-mono" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                <span className="rm-muted rm-mono" style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>
                   {new Date(ev.timestamp).toLocaleString()}
                 </span>
               </div>

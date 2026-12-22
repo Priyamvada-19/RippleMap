@@ -26,10 +26,10 @@ export const RiskMeter: React.FC<{ risk: RiskAssessment; compact?: boolean }> = 
             <span
               className="rm-serif"
               style={{
-                fontSize: compact ? 30 : 38,
-                fontWeight: 400,
+                fontSize: compact ? 28 : 36,
+                fontWeight: 600,
                 lineHeight: 0.96,
-                letterSpacing: '-0.02em',
+                letterSpacing: '-0.025em',
                 fontVariantNumeric: 'tabular-nums',
               }}
             >

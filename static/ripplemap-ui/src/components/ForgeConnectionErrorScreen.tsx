@@ -68,7 +68,7 @@ export const ForgeConnectionErrorScreen: React.FC<ForgeConnectionErrorScreenProp
           style={{
             fontSize: 13.5,
             lineHeight: 1.58,
-            color: 'var(--rm-text-secondary)',
+            color: 'var(--rm-dark-muted)',
             marginTop: 0,
             marginBottom: 14,
           }}
@@ -80,9 +80,9 @@ export const ForgeConnectionErrorScreen: React.FC<ForgeConnectionErrorScreenProp
           className="rm-card-compact rm-mono"
           style={{
             fontSize: 12,
-            color: 'var(--rm-danger)',
-            borderColor: 'var(--rm-danger-border)',
-            background: 'var(--rm-danger-bg)',
+            color: '#F8D4CC',
+            borderColor: 'rgba(214, 134, 116, 0.48)',
+            background: 'rgba(199, 121, 104, 0.2)',
             marginBottom: 16,
             wordBreak: 'break-word',
           }}

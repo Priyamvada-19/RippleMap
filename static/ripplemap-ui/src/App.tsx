@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
+import { CommandPalette } from './components/CommandPalette';
 import { ConfirmTaskModal } from './components/ConfirmTaskModal';
 import { DemoBanner } from './components/DemoBanner';
 import { ForgeConnectionErrorScreen } from './components/ForgeConnectionErrorScreen';
@@ -262,6 +263,7 @@ export const App: React.FC = () => {
   const [isSimulating, setIsSimulating] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
   const [showNewReviewModal, setShowNewReviewModal] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [pendingTaskRec, setPendingTaskRec] = useState<RecommendedAction | null>(null);
   const [pendingTaskPassportId, setPendingTaskPassportId] = useState<string | null>(null);
   const [isCreatingTask, setIsCreatingTask] = useState(false);
@@ -409,6 +411,28 @@ export const App: React.FC = () => {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCommandPalette((prev) => !prev);
+      } else if (!isTyping && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '/') {
+        e.preventDefault();
+        setShowCommandPalette(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   const handleRetryConnection = async () => {
@@ -1532,6 +1556,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="rm-shell">
+      <div className="rm-ambient-orb-secondary" aria-hidden="true" />
       <SidebarNav
         activePage={activePage}
         onSelectPage={(p) => handleNavigate(p)}
@@ -1570,6 +1595,7 @@ export const App: React.FC = () => {
           runtimeState={runtimeState}
           isRefreshing={isRefreshing}
           onRefresh={handleRefresh}
+          onOpenCommandPalette={() => setShowCommandPalette(true)}
           onOpenNewReview={() => setShowNewReviewModal(true)}
         />
 
@@ -1861,6 +1887,20 @@ export const App: React.FC = () => {
         </main>
       </div>
 
+      {showCommandPalette && (
+        <CommandPalette
+          open={showCommandPalette}
+          issues={currentIssues}
+          history={currentHistory}
+          mode={mode}
+          onClose={() => setShowCommandPalette(false)}
+          onNavigate={(p) => handleNavigate(p)}
+          onSelectIssue={(key) => void handleSelectAndAnalyze(key, false, true)}
+          onNewAnalysis={() => setShowNewReviewModal(true)}
+          onRefresh={() => void handleRefresh()}
+        />
+      )}
+
       {showNewReviewModal && (
         <NewReviewModal
           mode={mode}
@@ -1893,7 +1933,7 @@ export const App: React.FC = () => {
               <span>{t.text}</span>
               <button
                 type="button"
-                style={{ background: 'none', border: 'none', color: '#C6BEAE', cursor: 'pointer', padding: 0 }}
+                style={{ background: 'none', border: 'none', color: 'var(--rm-dark-muted)', cursor: 'pointer', padding: 0 }}
                 onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
                 aria-label="Dismiss notification"
               >

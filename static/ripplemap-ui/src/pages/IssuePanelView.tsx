@@ -42,13 +42,13 @@ export const IssuePanelView: React.FC<IssuePanelViewProps> = ({
     <div className="rm-issue-panel">
       <div className="rm-list-stack" style={{ gap: 10 }}>
         {/* Header Bar */}
-        <div className="rm-card-compact">
+        <div className="rm-dark-panel" style={{ padding: '14px 16px' }}>
           <div className="rm-flex-between" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
             <div className="rm-flex-center">
-              <RippleMark size={24} />
+              <RippleMark size={24} variant="dark" />
               <div>
-                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 19, lineHeight: 1.05 }}>RippleMap Change Review</div>
-                <div className="rm-muted rm-mono" style={{ fontSize: 11.5 }}>
+                <div className="rm-serif" style={{ fontWeight: 600, fontSize: 18, lineHeight: 1.08, color: '#F2F1E9' }}>RippleMap Change Review</div>
+                <div className="rm-muted rm-mono" style={{ fontSize: 11.5, color: '#B8C9BE' }}>
                   {issueKey || 'Current Issue'}
                   {mode === 'demo' ? ' · DEMO DATA' : ''}
                 </div>
@@ -89,19 +89,22 @@ export const IssuePanelView: React.FC<IssuePanelViewProps> = ({
               )}
             </div>
           </div>
+        </div>
 
-          {error && (
-            <div className="rm-alert rm-alert-error" style={{ fontSize: 12, marginTop: 6 }}>
-              {error}
-            </div>
-          )}
-
-          {analysis && (
-            <div style={{ marginTop: 8 }}>
-              <RiskMeter risk={analysis.risk} compact />
-              <div style={{ fontSize: 12, color: 'var(--rm-text-secondary)', marginTop: 8 }}>
-                {analysis.fourQuestions.whatAffected}
+        {(error || analysis) && (
+          <div className="rm-card-compact">
+            {error && (
+              <div className="rm-alert rm-alert-error" style={{ fontSize: 12, marginBottom: analysis ? 8 : 0 }}>
+                {error}
               </div>
+            )}
+
+            {analysis && (
+              <div>
+                <RiskMeter risk={analysis.risk} compact />
+                <div style={{ fontSize: 12, color: 'var(--rm-text-secondary)', marginTop: 8 }}>
+                  {analysis.fourQuestions.whatAffected}
+                </div>
               <div
                 style={{
                   display: 'grid',
@@ -111,25 +114,26 @@ export const IssuePanelView: React.FC<IssuePanelViewProps> = ({
                 }}
               >
                 <div className="rm-card-compact" style={{ padding: '6px 6px', textAlign: 'center' }}>
-                  <div className="rm-serif" style={{ fontSize: 22, lineHeight: 1.05 }}>{analysis.stats.directCount}</div>
+                  <div className="rm-serif" style={{ fontWeight: 600, fontSize: 21, lineHeight: 1.05 }}>{analysis.stats.directCount}</div>
                   <div className="rm-muted" style={{ fontSize: 11 }}>Direct</div>
                 </div>
                 <div className="rm-card-compact" style={{ padding: '6px 6px', textAlign: 'center' }}>
-                  <div className="rm-serif" style={{ fontSize: 22, lineHeight: 1.05 }}>{analysis.stats.indirectCount}</div>
+                  <div className="rm-serif" style={{ fontWeight: 600, fontSize: 21, lineHeight: 1.05 }}>{analysis.stats.indirectCount}</div>
                   <div className="rm-muted" style={{ fontSize: 11 }}>Indirect</div>
                 </div>
                 <div className="rm-card-compact" style={{ padding: '6px 6px', textAlign: 'center' }}>
-                  <div className="rm-serif" style={{ fontSize: 22, lineHeight: 1.05 }}>{analysis.stats.inferredCount}</div>
+                  <div className="rm-serif" style={{ fontWeight: 600, fontSize: 21, lineHeight: 1.05 }}>{analysis.stats.inferredCount}</div>
                   <div className="rm-muted" style={{ fontSize: 11 }}>Inferred</div>
                 </div>
                 <div className="rm-card-compact" style={{ padding: '6px 6px', textAlign: 'center' }}>
-                  <div className="rm-serif" style={{ fontSize: 22, lineHeight: 1.05 }}>{analysis.stats.affectedTeamsCount}</div>
+                  <div className="rm-serif" style={{ fontWeight: 600, fontSize: 21, lineHeight: 1.05 }}>{analysis.stats.affectedTeamsCount}</div>
                   <div className="rm-muted" style={{ fontSize: 11 }}>Teams</div>
                 </div>
               </div>
             </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         {analysis && (
           <>

@@ -456,11 +456,14 @@ export const ChangeWatchPage: React.FC<ChangeWatchPageProps> = ({
   return (
     <div className="rm-list-stack" style={{ gap: 16 }}>
       {/* Header Banner & Async Delivery Cadence Note */}
-      <div className="rm-card">
+      <div className="rm-dark-panel">
         <div className="rm-flex-between" style={{ flexWrap: 'wrap', gap: 12 }}>
           <div>
+            <div className="rm-section-kicker" style={{ color: '#89C4AE', marginBottom: 3 }}>
+              ENGINEERING RADAR
+            </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 6, flexWrap: 'wrap' }}>
-              <Radar size={18} color="var(--rm-primary)" />
+              <Radar size={18} color="#72A894" />
               <h2 className="rm-editorial-heading">Change Watch — Proactive Monitoring</h2>
               <span className={`rm-badge rm-mono ${mode === 'live' ? 'rm-badge-low' : 'rm-badge-primary'}`}>
                 {mode === 'live' ? 'LIVE FORGE TRIGGERS' : 'DEMO EVENT SIMULATOR'}
@@ -847,7 +850,7 @@ export const ChangeWatchPage: React.FC<ChangeWatchPageProps> = ({
 
                         {isExpanded && (
                           <tr>
-                            <td colSpan={8} style={{ background: 'rgba(11, 18, 17, 0.48)', padding: '12px 16px' }}>
+                            <td colSpan={8} style={{ background: 'var(--rm-surface-raised)', padding: '12px 16px' }}>
                               <div className="rm-grid-2" style={{ gap: 14 }}>
                                 <div>
                                   <div style={{ fontWeight: 650, fontSize: 12.5, marginBottom: 6 }}>
@@ -1173,25 +1176,31 @@ export const ChangeWatchPage: React.FC<ChangeWatchPageProps> = ({
               No monitoring activity recorded yet.
             </div>
           ) : (
-            <div className="rm-list-stack">
+            <div className="rm-timeline">
               {data.monitoringActivity.map((ev) => (
-                <div key={ev.id} className="rm-card-compact">
-                  <div className="rm-flex-between" style={{ marginBottom: 4 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      {monitoringStageBadge(ev.stage)}
-                      {ev.issueKey && (
-                        <span className="rm-badge rm-badge-neutral rm-mono">{ev.issueKey}</span>
-                      )}
-                      {ev.projectKey && (
-                        <span className="rm-badge rm-badge-neutral">{ev.projectKey}</span>
-                      )}
+                <div key={ev.id} className="rm-timeline-item">
+                  <div className="rm-card-compact" style={{ padding: '10px 12px' }}>
+                    <div className="rm-flex-between" style={{ marginBottom: 4, gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        {monitoringStageBadge(ev.stage)}
+                        {ev.issueKey && (
+                          <span className="rm-mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--rm-text)' }}>
+                            {ev.issueKey}
+                          </span>
+                        )}
+                        {ev.projectKey && (
+                          <span className="rm-muted rm-mono" style={{ fontSize: 11 }}>
+                            · {ev.projectKey}
+                          </span>
+                        )}
+                      </div>
+                      <span className="rm-muted rm-mono" style={{ fontSize: 11 }}>
+                        {formatTimestamp(ev.timestamp)}
+                      </span>
                     </div>
-                    <span className="rm-muted" style={{ fontSize: 11.5 }}>
-                      {formatTimestamp(ev.timestamp)}
-                    </span>
+                    <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 2 }}>{ev.title}</div>
+                    <div className="rm-muted" style={{ fontSize: 12.5, lineHeight: 1.48 }}>{ev.detail}</div>
                   </div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{ev.title}</div>
-                  <div className="rm-muted" style={{ fontSize: 12 }}>{ev.detail}</div>
                 </div>
               ))}
             </div>

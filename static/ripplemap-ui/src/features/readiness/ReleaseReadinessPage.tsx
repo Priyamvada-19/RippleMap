@@ -194,12 +194,18 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
     });
   };
 
-  const handleOpenInRovo = async () => {
+  const handleOpenInRovo = async (intent: 'assess' | 'blockers' | 'remediation' = 'assess') => {
     setRovoFeedback(null);
     const releaseTarget = customReleaseInput.trim() || selectedReleaseName || 'current release';
-    const prompt = `Assess release readiness for project ${selectedProjectKey || 'PAYMENTS'} release "${releaseTarget}". Identify critical blockers, Change Review Passport status, Change Watch alerts, documentation gaps, and next steps.`;
+    const projectTarget = selectedProjectKey || 'PAYMENTS';
+    const promptByIntent = {
+      assess: `Assess release readiness for project ${projectTarget} release "${releaseTarget}". Identify critical blockers, Change Review Passport status, Change Watch alerts, documentation gaps, and next steps.`,
+      blockers: `Explain every blocking condition currently preventing project ${projectTarget} release "${releaseTarget}" from reaching READY, citing exact Jira issue keys, dependencies, and evidence.`,
+      remediation: `Review remediation tasks required for project ${projectTarget} release "${releaseTarget}" and suggest prioritized Jira actions (read-only proposals only — do not create issues automatically).`,
+    };
+    const prompt = promptByIntent[intent];
     const res = await openRovoReleaseReadinessChat({
-      projectKey: selectedProjectKey || 'PAYMENTS',
+      projectKey: projectTarget,
       releaseName: releaseTarget,
       prompt,
     });
@@ -262,7 +268,7 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
           <button
             type="button"
             className="rm-btn rm-btn-sm"
-            onClick={handleOpenInRovo}
+            onClick={() => void handleOpenInRovo('assess')}
             title={
               rovoEnabled
                 ? 'Launch RippleMap Agent inside Rovo'
@@ -408,7 +414,7 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
 
       {!report ? (
         <section className="rm-card" style={{ padding: 36, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-          <RippleMark size={48} animated />
+          <RippleMark size={48} animated variant="light" />
           <div className="rm-editorial-heading" style={{ fontSize: 22 }}>
             Select a Jira project and release version to evaluate readiness
           </div>
@@ -463,17 +469,17 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
               <div style={{ marginBottom: 16 }}>
                 <div className="rm-flex-between" style={{ marginBottom: 6 }}>
                   <span className="rm-section-kicker">Composite release risk score</span>
-                  <span className="rm-mono" style={{ fontSize: 12, color: 'var(--rm-text)' }}>
+                  <span className="rm-mono" style={{ fontSize: 12, color: '#F2F1E9' }}>
                     {report.overallRiskScore} / 100
                   </span>
                 </div>
                 <div
                   style={{
-                    height: 6,
+                    height: 7,
                     borderRadius: 999,
-                    background: 'rgba(255, 255, 255, 0.08)',
+                    background: 'rgba(184, 201, 190, 0.16)',
                     overflow: 'hidden',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    border: '1px solid rgba(184, 201, 190, 0.18)',
                   }}
                 >
                   <div
@@ -483,11 +489,11 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
                       borderRadius: 999,
                       background:
                         report.overallRiskScore >= 75
-                          ? 'linear-gradient(90deg, #E7AC68 0%, #E77D69 50%, #EF766E 100%)'
+                          ? 'linear-gradient(90deg, #D6A968 0%, #C77968 65%, #D88A78 100%)'
                           : report.overallRiskScore >= 45
-                            ? 'linear-gradient(90deg, #57C5A0 0%, #E7AC68 100%)'
-                            : 'linear-gradient(90deg, #57C5A0 0%, #65CFCB 100%)',
-                      transition: 'width 420ms cubic-bezier(0.22, 0.85, 0.3, 1)',
+                            ? 'linear-gradient(90deg, #72A894 0%, #D6A968 100%)'
+                            : 'linear-gradient(90deg, #72A894 0%, #76A8A0 100%)',
+                      transition: 'width 420ms cubic-bezier(0.22, 0.61, 0.36, 1)',
                     }}
                   />
                 </div>
@@ -498,7 +504,7 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
             <div className="rm-summary-strip" style={{ marginBottom: 12 }}>
               <div className="rm-card-compact">
                 <div className="rm-stat-label">
-                  <span className="rm-stat-dot" style={{ background: 'var(--rm-turquoise)' }} />
+                  <span className="rm-stat-dot" style={{ background: '#76A8A0' }} />
                   Release scope
                 </div>
                 <div className="rm-stat-value">
@@ -516,7 +522,7 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
                     className="rm-stat-dot"
                     style={{
                       background:
-                        report.blockingConditions.length > 0 ? 'var(--rm-danger)' : 'var(--rm-success)',
+                        report.blockingConditions.length > 0 ? '#C77968' : '#72A894',
                     }}
                   />
                   Critical blockers
@@ -526,8 +532,8 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
                   style={{
                     color:
                       report.blockingConditions.length > 0
-                        ? 'var(--rm-danger)'
-                        : 'var(--rm-success)',
+                        ? '#F0A99A'
+                        : '#89C4AE',
                   }}
                 >
                   {report.blockingConditions.length}
@@ -539,7 +545,7 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
 
               <div className="rm-card-compact">
                 <div className="rm-stat-label">
-                  <span className="rm-stat-dot" style={{ background: 'var(--rm-warning)' }} />
+                  <span className="rm-stat-dot" style={{ background: '#D6A968' }} />
                   Change Review Passports
                 </div>
                 <div className="rm-stat-value">
@@ -555,7 +561,7 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
 
               <div className="rm-card-compact">
                 <div className="rm-stat-label">
-                  <span className="rm-stat-dot" style={{ background: 'var(--rm-primary)' }} />
+                  <span className="rm-stat-dot" style={{ background: '#72A894' }} />
                   Evidence coverage
                 </div>
                 <div className="rm-stat-value">{report.evidenceCoverage.coveragePercent}%</div>
@@ -567,7 +573,15 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
             </div>
 
             {report.classification === 'INSUFFICIENT_DATA' && (
-              <div className="rm-alert rm-alert-warn" style={{ marginBottom: 10 }}>
+              <div
+                className="rm-alert"
+                style={{
+                  marginBottom: 10,
+                  background: 'rgba(214, 169, 104, 0.16)',
+                  borderColor: 'rgba(214, 169, 104, 0.48)',
+                  color: '#F4DFBC',
+                }}
+              >
                 <HelpCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
                 <div>
                   <strong>Insufficient data is not Ready:</strong> RippleMap could not retrieve enough verified scope or dependency evidence to classify this release safely.
@@ -588,7 +602,7 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
                   THE RELEASE OUTLOOK
                 </div>
                 <h3 id="rm-outlook-heading" className="rm-editorial-heading" style={{ marginTop: 3 }}>
-                  Decision brief for <em>{report.releaseName}</em>
+                  Decision brief for {report.releaseName}
                 </h3>
               </div>
               <span className={`rm-badge rm-mono ${classificationBadgeClass(report.classification)}`}>
@@ -699,6 +713,46 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
             </div>
           </section>
 
+          {/* Action-Oriented Rovo Strip */}
+          <section className="rm-rovo-strip" aria-label="Rovo release readiness actions">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Bot size={16} color="var(--rm-primary)" style={{ flexShrink: 0 }} />
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--rm-text)' }}>
+                  Rovo Release Agent
+                </div>
+                <div className="rm-muted" style={{ fontSize: 11.5 }}>
+                  {rovoEnabled
+                    ? 'Launches contextual read-only analysis · Jira writes always require your approval'
+                    : 'Prepares contextual prompt for Rovo · read-only recommendations'}
+                </div>
+              </div>
+            </div>
+            <div className="rm-flex-center" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="rm-filter-chip"
+                onClick={() => void handleOpenInRovo('assess')}
+              >
+                Assess release readiness
+              </button>
+              <button
+                type="button"
+                className="rm-filter-chip"
+                onClick={() => void handleOpenInRovo('blockers')}
+              >
+                Explain blockers
+              </button>
+              <button
+                type="button"
+                className="rm-filter-chip"
+                onClick={() => void handleOpenInRovo('remediation')}
+              >
+                Review remediation tasks
+              </button>
+            </div>
+          </section>
+
           {/* Action-Oriented Rovo Workflow Stage Strip */}
           <section aria-label="Rovo release intelligence workflow stages">
             <div className="rm-workflow-stages">
@@ -755,10 +809,12 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
             <section className="rm-card">
               <div className="rm-card-header">
                 <div>
-                  <div className="rm-section-kicker">Blocker Evidence</div>
+                  <div className="rm-section-kicker" style={{ color: 'var(--rm-danger)' }}>
+                    WHAT IS BLOCKING THIS RELEASE?
+                  </div>
                   <h3 className="rm-editorial-heading" style={{ marginTop: 2, display: 'flex', alignItems: 'center', gap: 8 }}>
                     <ShieldAlert size={17} color="var(--rm-danger)" />
-                    Why this release needs attention ({report.blockingConditions.length})
+                    Blocking conditions ({report.blockingConditions.length})
                   </h3>
                 </div>
               </div>
@@ -1059,14 +1115,19 @@ export const ReleaseReadinessPage: React.FC<ReleaseReadinessPageProps> = ({
           )}
 
           {/* Outstanding Actions */}
-          <section className="rm-card">
+          <section className="rm-card rm-reading-surface">
             <div className="rm-card-header" style={{ flexWrap: 'wrap' }}>
-              <h3 className="rm-card-title">
-                <ClipboardCheck size={15} color="var(--rm-primary)" /> Outstanding actions (
-                {report.outstandingActions.length})
-              </h3>
+              <div>
+                <div className="rm-section-kicker" style={{ color: 'var(--rm-primary)' }}>
+                  WHAT NEEDS TO HAPPEN NEXT?
+                </div>
+                <h3 className="rm-card-title" style={{ marginTop: 2 }}>
+                  <ClipboardCheck size={15} color="var(--rm-primary)" /> Outstanding actions (
+                  {report.outstandingActions.length})
+                </h3>
+              </div>
               <span className="rm-muted" style={{ fontSize: 11.5 }}>
-                Read-only by default · Jira writes require explicit confirmation
+                Read-only recommendations · Jira writes require explicit confirmation
               </span>
             </div>
 

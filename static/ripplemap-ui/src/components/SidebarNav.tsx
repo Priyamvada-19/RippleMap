@@ -34,12 +34,15 @@ interface SidebarNavProps {
   onToggleMode: () => void;
 }
 
-const PRIMARY_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNode }> = [
+const WORKSPACE_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNode }> = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={15} strokeWidth={1.75} /> },
   { id: 'explorer', label: 'Impact Explorer', icon: <Network size={15} strokeWidth={1.75} /> },
   { id: 'readiness', label: 'Release Readiness', icon: <Rocket size={15} strokeWidth={1.75} /> },
+];
+
+const MONITOR_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNode }> = [
   { id: 'change-watch', label: 'Change Watch', icon: <Radar size={15} strokeWidth={1.75} /> },
-  { id: 'passports', label: 'Change Passports', icon: <FileCheck2 size={15} strokeWidth={1.75} /> },
+  { id: 'passports', label: 'Change Review Passports', icon: <FileCheck2 size={15} strokeWidth={1.75} /> },
 ];
 
 const ANALYSIS_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNode }> = [
@@ -48,7 +51,7 @@ const ANALYSIS_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactN
   { id: 'activity', label: 'Activity', icon: <Activity size={15} strokeWidth={1.75} /> },
 ];
 
-const SYSTEM_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNode }> = [
+const CONFIG_NAV: Array<{ id: DashboardPage; label: string; icon: React.ReactNode }> = [
   { id: 'integrations', label: 'Integrations', icon: <Plug size={15} strokeWidth={1.75} /> },
   { id: 'settings', label: 'Settings', icon: <Settings size={15} strokeWidth={1.75} /> },
 ];
@@ -149,13 +152,17 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
       </div>
 
       <nav className="rm-nav-list">
-        {PRIMARY_NAV.map(renderNavItem)}
+        {!collapsed && <div className="rm-nav-group-label" style={{ paddingTop: 4 }}>Workspace</div>}
+        {WORKSPACE_NAV.map(renderNavItem)}
+
+        {!collapsed && <div className="rm-nav-group-label">Monitor &amp; Review</div>}
+        {MONITOR_NAV.map(renderNavItem)}
 
         {!collapsed && <div className="rm-nav-group-label">Analysis</div>}
         {ANALYSIS_NAV.map(renderNavItem)}
 
-        {!collapsed && <div className="rm-nav-group-label">Workspace</div>}
-        {SYSTEM_NAV.map(renderNavItem)}
+        {!collapsed && <div className="rm-nav-group-label">Configuration</div>}
+        {CONFIG_NAV.map(renderNavItem)}
       </nav>
 
       <div className="rm-sidebar-footer">
@@ -164,7 +171,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
             <div className="rm-flex-between" style={{ marginBottom: userLabel ? 3 : 0 }}>
               <strong
                 style={{
-                  color: 'var(--rm-text)',
+                  color: 'var(--rm-dark-text)',
                   fontSize: 12.5,
                   fontWeight: 600,
                   overflow: 'hidden',
@@ -181,17 +188,17 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                   fontWeight: 500,
                   color:
                     runtimeState === 'forge_error'
-                      ? 'var(--rm-danger)'
+                      ? '#F0A99A'
                       : mode === 'live'
-                        ? 'var(--rm-success)'
-                        : 'var(--rm-turquoise)',
+                        ? '#89C4AE'
+                        : '#98C4BE',
                 }}
               >
                 {chipLabel}
               </span>
             </div>
             {userLabel && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: 'var(--rm-muted)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: 'var(--rm-dark-muted)' }}>
                 <User size={12} />
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {userLabel}

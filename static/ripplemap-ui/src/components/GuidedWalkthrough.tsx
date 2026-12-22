@@ -80,11 +80,11 @@ export const GuidedWalkthrough: React.FC<GuidedWalkthroughProps> = ({
     <section className="rm-walkthrough" aria-label="Guided demo walkthrough">
       <div className="rm-flex-between" style={{ marginBottom: 6, flexWrap: 'wrap' }}>
         <div className="rm-flex-center" style={{ flexWrap: 'wrap' }}>
-          <span className="rm-section-kicker" style={{ color: 'var(--rm-primary)' }}>
+          <span className="rm-section-kicker" style={{ color: '#89C4AE' }}>
             Step {step.step} of {total}
           </span>
           <span className="rm-muted">·</span>
-          <strong className="rm-serif" style={{ fontSize: 20, fontWeight: 400, lineHeight: 1.2 }}>
+          <strong className="rm-serif" style={{ fontSize: 19, fontWeight: 600, lineHeight: 1.2, color: '#F2F1E9' }}>
             {step.title}
           </strong>
         </div>
@@ -109,6 +109,7 @@ export const GuidedWalkthrough: React.FC<GuidedWalkthroughProps> = ({
           <button
             type="button"
             className="rm-btn rm-btn-ghost rm-btn-sm"
+            style={{ color: '#B8C9BE', background: 'transparent', borderColor: 'transparent' }}
             onClick={onExit}
             aria-label="Exit walkthrough"
           >
@@ -118,12 +119,12 @@ export const GuidedWalkthrough: React.FC<GuidedWalkthroughProps> = ({
         </div>
       </div>
 
-      <div style={{ fontSize: 14, lineHeight: 1.54, color: 'var(--rm-text-secondary)', maxWidth: '68ch', marginBottom: 11 }}>
+      <div style={{ fontSize: 14, lineHeight: 1.54, color: '#D4DFD8', maxWidth: '68ch', marginBottom: 11 }}>
         {step.description}
       </div>
 
-      <div className="rm-meter-track" style={{ height: 3 }}>
-        <div className="rm-meter-fill" style={{ width: `${pct}%`, background: 'var(--rm-primary)' }} />
+      <div className="rm-meter-track" style={{ height: 3, background: 'rgba(184, 201, 190, 0.2)', borderColor: 'transparent' }}>
+        <div className="rm-meter-fill" style={{ width: `${pct}%`, background: '#72A894' }} />
       </div>
     </section>
   );

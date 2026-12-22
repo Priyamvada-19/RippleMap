@@ -628,7 +628,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
           {/* CENTER COLUMN — Evidence-Backed Review Document */}
           <div className="rm-passport-doc">
             {/* Section A */}
-            <section id="section-a" className="rm-passport-section">
+            <section id="section-a" className="rm-passport-section rm-reading-surface">
               <div className="rm-card-header" style={{ marginBottom: 12 }}>
                 <div>
                   <div className="rm-section-kicker">
@@ -757,7 +757,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
             </section>
 
             {/* Section B */}
-            <section id="section-b" className="rm-passport-section">
+            <section id="section-b" className="rm-passport-section rm-reading-surface">
               <div className="rm-card-header">
                 <div>
                   <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>SECTION B</div>
@@ -845,7 +845,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
             </section>
 
             {/* Section C */}
-            <section id="section-c" className="rm-passport-section">
+            <section id="section-c" className="rm-passport-section rm-reading-surface">
               <div className="rm-card-header">
                 <div>
                   <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>SECTION C</div>
@@ -903,7 +903,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
             </section>
 
             {/* Section D */}
-            <section id="section-d" className="rm-passport-section">
+            <section id="section-d" className="rm-passport-section rm-reading-surface">
               <div className="rm-card-header">
                 <div>
                   <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>SECTION D</div>
@@ -950,7 +950,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
             </section>
 
             {/* Section E */}
-            <section id="section-e" className="rm-passport-section">
+            <section id="section-e" className="rm-passport-section rm-reading-surface">
               <div className="rm-card-header">
                 <div>
                   <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>SECTION E</div>
@@ -1011,7 +1011,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
 
             {/* Optional Hypothetical What-if Section */}
             {selectedPassport.attachedWhatIf && (
-              <section id="section-whatif" className="rm-passport-section">
+              <section id="section-whatif" className="rm-passport-section rm-reading-surface">
                 <div className="rm-card-header">
                   <div>
                     <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>
@@ -1052,7 +1052,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
             )}
 
             {/* Section F */}
-            <section id="section-f" className="rm-passport-section">
+            <section id="section-f" className="rm-passport-section rm-reading-surface">
               <div className="rm-card-header">
                 <div>
                   <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>SECTION F</div>
@@ -1103,7 +1103,7 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
             </section>
 
             {/* Section G */}
-            <section id="section-g" className="rm-passport-section">
+            <section id="section-g" className="rm-passport-section rm-reading-surface">
               <div className="rm-card-header">
                 <div>
                   <div className="rm-muted rm-mono" style={{ fontSize: 11 }}>SECTION G</div>
@@ -1681,10 +1681,12 @@ export const ChangeReviewPassportsPage: React.FC<ChangeReviewPassportsPageProps>
                         className="rm-mono"
                         style={{
                           margin: 0,
-                          padding: 8,
-                          background: 'rgba(255,255,255,0.7)',
-                          borderRadius: 4,
-                          fontSize: 11,
+                          padding: 10,
+                          background: 'var(--rm-surface)',
+                          border: '1px solid var(--rm-border)',
+                          color: 'var(--rm-text)',
+                          borderRadius: 6,
+                          fontSize: 11.5,
                           overflowX: 'auto',
                         }}
                       >

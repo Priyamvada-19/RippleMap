@@ -992,27 +992,27 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
               }}
             >
               <div>
-                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 24, lineHeight: 1.05 }}>{blastRadiusBreakdown.directIssues}</div>
+                <div className="rm-serif" style={{ fontWeight: 600, fontSize: 23, lineHeight: 1.05 }}>{blastRadiusBreakdown.directIssues}</div>
                 <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>Direct issues</div>
               </div>
               <div>
-                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 24, lineHeight: 1.05 }}>{blastRadiusBreakdown.indirectProjects}</div>
+                <div className="rm-serif" style={{ fontWeight: 600, fontSize: 23, lineHeight: 1.05 }}>{blastRadiusBreakdown.indirectProjects}</div>
                 <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>Other projects</div>
               </div>
               <div>
-                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 24, lineHeight: 1.05 }}>{blastRadiusBreakdown.componentsOrServices}</div>
+                <div className="rm-serif" style={{ fontWeight: 600, fontSize: 23, lineHeight: 1.05 }}>{blastRadiusBreakdown.componentsOrServices}</div>
                 <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>Components</div>
               </div>
               <div>
-                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 24, lineHeight: 1.05 }}>{blastRadiusBreakdown.teams}</div>
+                <div className="rm-serif" style={{ fontWeight: 600, fontSize: 23, lineHeight: 1.05 }}>{blastRadiusBreakdown.teams}</div>
                 <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>Teams</div>
               </div>
               <div>
-                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 24, lineHeight: 1.05 }}>{blastRadiusBreakdown.docs}</div>
+                <div className="rm-serif" style={{ fontWeight: 600, fontSize: 23, lineHeight: 1.05 }}>{blastRadiusBreakdown.docs}</div>
                 <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>Docs</div>
               </div>
               <div>
-                <div className="rm-serif" style={{ fontWeight: 400, fontSize: 24, lineHeight: 1.05 }}>{blastRadiusBreakdown.pullRequests}</div>
+                <div className="rm-serif" style={{ fontWeight: 600, fontSize: 23, lineHeight: 1.05 }}>{blastRadiusBreakdown.pullRequests}</div>
                 <div className="rm-muted" style={{ fontSize: 11.5, marginTop: 2 }}>Pull reqs</div>
               </div>
             </div>
@@ -1070,7 +1070,7 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
                 <h2 className="rm-card-title">Impact & Risk Comparison</h2>
               </div>
               <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 0 4px' }}>
-                <RippleMark size={40} animated />
+                <RippleMark size={40} animated variant="light" />
               </div>
               <div className="rm-muted" style={{ fontSize: 12.5, textAlign: 'center' }}>
                 Run a simulation to inspect baseline vs. proposed risk scores, factor deltas, newly exposed dependencies, and recommended pre-change actions.
@@ -1123,7 +1123,7 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
                   <div className="rm-card-compact">
                     <div className="rm-muted" style={{ fontSize: 12 }}>Existing Baseline</div>
                     <div className="rm-flex-center" style={{ marginTop: 4 }}>
-                      <strong className="rm-serif" style={{ fontSize: 30, fontWeight: 400, lineHeight: 0.95 }}>
+                      <strong className="rm-serif" style={{ fontSize: 28, fontWeight: 600, lineHeight: 0.95 }}>
                         {simResult.comparison.baselineScore}
                       </strong>
                       <RiskBadge level={simResult.comparison.baselineRiskLevel} />
@@ -1138,7 +1138,7 @@ export const WhatIfSimulatorPage: React.FC<WhatIfSimulatorPageProps> = ({
                   <div className="rm-card-compact" style={{ borderColor: 'var(--rm-hypothetical-border)' }}>
                     <div className="rm-muted" style={{ fontSize: 12 }}>Proposed Scenario</div>
                     <div className="rm-flex-center" style={{ marginTop: 4 }}>
-                      <strong className="rm-serif" style={{ fontSize: 30, fontWeight: 400, lineHeight: 0.95 }}>
+                      <strong className="rm-serif" style={{ fontSize: 28, fontWeight: 600, lineHeight: 0.95 }}>
                         {simResult.comparison.simulatedScore}
                       </strong>
                       <RiskBadge level={simResult.comparison.simulatedRiskLevel} />

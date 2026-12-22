@@ -1,146 +1,174 @@
 :root {
   /* =====================================================================
-     RIPPLEMAP — THE ENGINEERING OBSERVATORY (Dark Glassmorphism System)
-     Preserves self-hosted Instrument Serif, Public Sans & IBM Plex Mono
+     RIPPLEMAP — TWILIGHT OBSERVATORY
+     Hybrid Dark + Light Design System
+     Typography: Bricolage Grotesque · Manrope · IBM Plex Mono (self-hosted)
      ===================================================================== */
 
-  /* Deep Observatory Canvas */
-  --rm-canvas: #101817;
-  --rm-canvas-deep: #0B1211;
-  --rm-bg-secondary: #151F1E;
-  --rm-sand: rgba(255, 255, 255, 0.08);
+  /* ── DARK FOUNDATION (25–30% anchor surfaces) ── */
+  --rm-forest: #1C2B28;              /* Deep forest: sidebar, hero, graph canvas */
+  --rm-forest-elevated: #263832;     /* Dark elevated surface: top bar, sub-panels */
+  --rm-moss-graphite: #30443C;       /* Moss graphite: gradients, active dark chips */
+  --rm-dark-border: #41544A;         /* Fine dark surface border */
+  --rm-dark-border-soft: rgba(184, 201, 190, 0.16);
+  --rm-dark-text: #F2F1E9;           /* Crisp light text on dark surfaces */
+  --rm-dark-muted: #B8C9BE;          /* Muted sage-tinted text on dark surfaces */
+  --rm-dark-hover: rgba(114, 168, 148, 0.12);
+  --rm-dark-active: rgba(114, 168, 148, 0.18);
 
-  /* Layered Translucent Glass Surfaces */
-  --rm-glass-primary: linear-gradient(155deg, rgba(255, 255, 255, 0.088) 0%, rgba(255, 255, 255, 0.042) 100%);
-  --rm-glass-secondary: rgba(255, 255, 255, 0.044);
-  --rm-glass-hover: rgba(255, 255, 255, 0.085);
-  --rm-glass-floating: rgba(16, 26, 25, 0.84);
-  --rm-glass-hero: linear-gradient(135deg, rgba(87, 197, 160, 0.11) 0%, rgba(21, 31, 30, 0.72) 48%, rgba(101, 207, 203, 0.07) 100%);
+  /* ── LIGHT FOUNDATION (60–65% reading & working surfaces) ── */
+  --rm-canvas: #E6ECE7;              /* Mist sage workspace background */
+  --rm-canvas-deep: #DCE5DE;         /* Secondary surface: subtle sage wash */
+  --rm-bg-secondary: #DCE5DE;
+  --rm-bg-graphite: #DCE5DE;
+  --rm-surface: #F3F1E9;             /* Warm ivory primary cards */
+  --rm-surface-raised: #F8F7F1;      /* Elevated light surface: nested panels, inputs */
+  --rm-surface-subtle: #EAECE6;      /* Soft neutral hover / table zebra */
+  --rm-surface-hover: #DCE5DE;
+  --rm-surface-reading: #F8F7F1;     /* Long-form Passport & reading surfaces */
+  --rm-border: #D1DBD2;              /* Warm mist border */
+  --rm-border-strong: #BAC7BC;       /* Slightly firmer control border */
+  --rm-text: #293A32;                /* Primary ink: deep moss */
+  --rm-text-secondary: #4C5D54;      /* High-contrast secondary body copy */
+  --rm-muted: #68786E;               /* Requested secondary / metadata ink */
+  --rm-muted-soft: #68786E;
+  --rm-text-inverse: #F2F1E9;
 
-  /* Legacy surface token aliases mapped to dark glass */
-  --rm-surface: rgba(22, 33, 32, 0.66);
-  --rm-surface-raised: rgba(255, 255, 255, 0.068);
-  --rm-surface-subtle: rgba(255, 255, 255, 0.046);
-  --rm-surface-hover: rgba(255, 255, 255, 0.088);
+  /* ── ACCENTS (10% intentional highlights) ── */
+  --rm-emerald: #72A894;             /* Soft emerald (dark-surface primary accent) */
+  --rm-teal: #76A8A0;                /* Muted teal (connections, info) */
+  --rm-amber: #D6A968;               /* Muted amber (warning, risk paths) */
+  --rm-coral: #C77968;               /* Terracotta coral (critical, blockers) */
+  --rm-dusty-blue: #729BBA;          /* Dusty blue (hypothetical, distinct series) */
 
-  /* Dark Translucent Navigation Rail */
-  --rm-sidebar: rgba(12, 20, 19, 0.76);
-  --rm-sidebar-border: rgba(255, 255, 255, 0.1);
-  --rm-sidebar-hover: rgba(255, 255, 255, 0.06);
-  --rm-sidebar-active: linear-gradient(90deg, rgba(87, 197, 160, 0.2) 0%, rgba(101, 207, 203, 0.08) 100%);
+  /* Accessible Light-Surface Accent Inks (WCAG AA on #F3F1E9 / #F8F7F1) */
+  --rm-primary: #3D6E5C;             /* Deep soft emerald for light backgrounds */
+  --rm-primary-hover: #315B4B;
+  --rm-primary-strong: #2C5244;
+  --rm-primary-mint: #72A894;        /* Luminous soft emerald for dark surfaces */
+  --rm-primary-soft: rgba(114, 168, 148, 0.14);
+  --rm-primary-border: rgba(61, 110, 92, 0.34);
 
-  /* Atmospheric Accents */
-  --rm-primary: #57C5A0;            /* Emerald */
-  --rm-primary-hover: #6ED4B2;
-  --rm-primary-soft: rgba(87, 197, 160, 0.14);
-  --rm-primary-border: rgba(87, 197, 160, 0.36);
+  --rm-turquoise: #3A6A63;           /* Accessible teal ink on light surfaces */
+  --rm-teal-accent: #76A8A0;
+  --rm-cobalt: #3A607D;              /* Accessible dusty blue ink on light surfaces */
+  --rm-cobalt-soft: rgba(114, 155, 186, 0.14);
+  --rm-cobalt-border: rgba(114, 155, 186, 0.38);
 
-  --rm-turquoise: #65CFCB;
-  --rm-cobalt: #78B6E8;
-  --rm-cobalt-soft: rgba(101, 207, 203, 0.13);
-  --rm-cobalt-border: rgba(101, 207, 203, 0.34);
+  --rm-persimmon: #B35946;           /* Accessible coral-terracotta button/alert ink */
+  --rm-persimmon-soft: rgba(199, 121, 104, 0.15);
+  --rm-persimmon-border: rgba(199, 121, 104, 0.42);
 
-  --rm-persimmon: #E77D69;          /* Coral */
-  --rm-persimmon-soft: rgba(231, 125, 105, 0.15);
-  --rm-persimmon-border: rgba(231, 125, 105, 0.36);
+  /* ── RESTRAINED GLASS SURFACES ── */
+  --rm-glass-primary: #F3F1E9;
+  --rm-glass-secondary: #F8F7F1;
+  --rm-glass-hover: #DCE5DE;
+  --rm-glass-floating: rgba(248, 247, 241, 0.94);
+  --rm-glass-dark: rgba(28, 43, 40, 0.92);
+  --rm-glass-hero: linear-gradient(135deg, #1C2B28 0%, #243731 54%, #30443C 100%);
+  --rm-inner-highlight: inset 0 1px 0 rgba(242, 241, 233, 0.08);
+  --rm-inner-highlight-soft: inset 0 1px 0 rgba(248, 247, 241, 0.72);
 
-  /* Inks — Accessible High Contrast on Dark Glass */
-  --rm-text: #F1F0E9;
-  --rm-text-secondary: #CBD3CE;
-  --rm-muted: #9BA8A1;
-  --rm-text-inverse: #0E1615;
+  /* ── NAVIGATION SHELL (Deep Forest Sidebar + Slightly Lighter Topbar) ── */
+  --rm-sidebar: rgba(28, 43, 40, 0.96);
+  --rm-sidebar-border: #32463E;
+  --rm-sidebar-hover: rgba(114, 168, 148, 0.11);
+  --rm-sidebar-active: rgba(114, 168, 148, 0.18);
+  --rm-topbar: rgba(38, 56, 50, 0.91);
+  --rm-topbar-border: #41544A;
 
-  /* Fine Glass Borders & Inner Specular Highlights */
-  --rm-border: rgba(255, 255, 255, 0.115);
-  --rm-border-strong: rgba(255, 255, 255, 0.21);
-  --rm-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  --rm-inner-highlight-soft: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  /* ── SEMANTIC RISK & STATUS TOKENS ── */
+  --rm-success: #3B6C55;
+  --rm-success-bg: rgba(114, 168, 148, 0.15);
+  --rm-success-border: rgba(61, 110, 92, 0.34);
 
-  /* Controlled Semantic Risk Scale */
-  --rm-success: #57C5A0;
-  --rm-success-bg: rgba(87, 197, 160, 0.13);
-  --rm-success-border: rgba(87, 197, 160, 0.34);
+  --rm-warning: #D6A968;
+  --rm-warning-ink: #7A5418;
+  --rm-warning-bg: rgba(214, 169, 104, 0.18);
+  --rm-warning-border: rgba(214, 169, 104, 0.52);
 
-  --rm-warning: #E7AC68;
-  --rm-warning-bg: rgba(231, 172, 104, 0.14);
-  --rm-warning-border: rgba(231, 172, 104, 0.36);
+  --rm-danger: #9B4331;
+  --rm-danger-bg: rgba(199, 121, 104, 0.17);
+  --rm-danger-border: rgba(199, 121, 104, 0.48);
 
-  --rm-danger: #EF766E;
-  --rm-danger-bg: rgba(224, 92, 85, 0.15);
-  --rm-danger-border: rgba(239, 118, 110, 0.38);
+  --rm-high: #9E4E3B;
+  --rm-high-bg: rgba(199, 121, 104, 0.14);
+  --rm-high-border: rgba(199, 121, 104, 0.4);
 
-  --rm-high: #E77D69;
-  --rm-high-bg: rgba(231, 125, 105, 0.15);
-  --rm-high-border: rgba(231, 125, 105, 0.38);
+  --rm-info: #3A607D;
+  --rm-info-bg: rgba(114, 155, 186, 0.15);
+  --rm-info-border: rgba(114, 155, 186, 0.42);
 
-  --rm-unknown: #A0ACA6;
-  --rm-unknown-bg: rgba(255, 255, 255, 0.065);
-  --rm-unknown-border: rgba(255, 255, 255, 0.14);
+  --rm-unknown: #5A6B62;
+  --rm-unknown-bg: rgba(41, 58, 50, 0.06);
+  --rm-unknown-border: #C7D2C9;
 
-  --rm-hypothetical: #99AEEB;
-  --rm-hypothetical-bg: rgba(130, 156, 224, 0.14);
-  --rm-hypothetical-border: rgba(153, 174, 235, 0.38);
+  --rm-hypothetical: #3F6687;
+  --rm-hypothetical-bg: rgba(114, 155, 186, 0.15);
+  --rm-hypothetical-border: rgba(114, 155, 186, 0.42);
 
-  /* Deep Immersive Topology Canvas */
-  --rm-graph-bg: #0D1514;
-  --rm-graph-surface: rgba(22, 34, 33, 0.88);
-  --rm-graph-surface-hover: rgba(34, 52, 49, 0.94);
-  --rm-graph-border: rgba(255, 255, 255, 0.13);
-  --rm-graph-text: #F1F0E9;
-  --rm-graph-muted: #9BA8A1;
+  /* ── DARK IMMERSIVE GRAPH CANVAS ── */
+  --rm-graph-bg: #1C2B28;
+  --rm-graph-surface: rgba(38, 56, 50, 0.84);
+  --rm-graph-surface-hover: #30443C;
+  --rm-graph-border: #41544A;
+  --rm-graph-text: #F2F1E9;
+  --rm-graph-muted: #B8C9BE;
 
-  /* Typography — Preserved Self-Hosted System */
-  --rm-font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
-  --rm-font-sans: 'Public Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* ── SELF-HOSTED TYPOGRAPHY SYSTEM ── */
+  --rm-font-display: 'Bricolage Grotesque', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --rm-font-sans: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --rm-font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
 
-  /* Controlled Responsive Type Scale */
-  --rm-text-display: clamp(2rem, 2.2vw + 1.05rem, 2.6rem);
-  --rm-text-section: clamp(1.3125rem, 0.85vw + 0.95rem, 1.65rem);
-  --rm-text-sub: 1.125rem;
-  --rm-text-card: 1rem;
-  --rm-text-body: 0.90625rem;
-  --rm-text-nav: 0.84375rem;
+  /* Type Scale */
+  --rm-text-display: clamp(2.1rem, 1.9vw + 1.2rem, 2.75rem);
+  --rm-text-section: clamp(1.3rem, 0.5vw + 1.05rem, 1.56rem);
+  --rm-text-sub: 1.0625rem;
+  --rm-text-card: 1.05rem;
+  --rm-text-body: 0.9375rem;
+  --rm-text-nav: 0.875rem;
   --rm-text-btn: 0.84375rem;
-  --rm-text-meta: 0.75rem;
-  --rm-text-code: 0.78125rem;
-  --rm-text-metric: clamp(1.85rem, 1.6vw + 1.15rem, 2.45rem);
+  --rm-text-meta: 0.78125rem;
+  --rm-text-code: 0.8125rem;
+  --rm-text-metric: clamp(1.85rem, 1.3vw + 1.15rem, 2.35rem);
 
   /* Leading & Reading Measure */
-  --rm-leading-display: 1.08;
-  --rm-leading-section: 1.2;
-  --rm-leading-ui: 1.38;
-  --rm-leading-body: 1.58;
-  --rm-leading-doc: 1.68;
+  --rm-leading-display: 1.06;
+  --rm-leading-section: 1.24;
+  --rm-leading-ui: 1.42;
+  --rm-leading-body: 1.62;
+  --rm-leading-doc: 1.72;
   --rm-measure-editorial: 62ch;
   --rm-measure-doc: 68ch;
 
-  /* Tracking */
-  --rm-track-display: -0.012em;
-  --rm-track-section: -0.008em;
-  --rm-track-body: 0;
-  --rm-track-meta: 0.065em;
+  /* Restrained Tracking */
+  --rm-track-display: -0.025em;
+  --rm-track-section: -0.016em;
+  --rm-track-body: 0em;
+  --rm-track-meta: 0.03em;
 
-  /* Refined Observatory Radii */
-  --rm-radius-xs: 4px;
+  /* Architectural Radii */
+  --rm-radius-xs: 5px;
   --rm-radius-sm: 8px;
   --rm-radius-md: 12px;
   --rm-radius-lg: 16px;
 
-  /* Layered Glass Elevation & Glow */
-  --rm-shadow-xs: 0 2px 8px rgba(0, 0, 0, 0.24), var(--rm-inner-highlight-soft);
-  --rm-shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.34), var(--rm-inner-highlight);
-  --rm-shadow-md: 0 18px 48px rgba(0, 0, 0, 0.52), var(--rm-inner-highlight);
-  --rm-shadow-glow: 0 0 36px rgba(87, 197, 160, 0.14);
+  /* Layered Shadows */
+  --rm-shadow-xs: 0 1px 3px rgba(28, 43, 40, 0.06), 0 1px 2px rgba(28, 43, 40, 0.04);
+  --rm-shadow-sm: 0 6px 20px rgba(28, 43, 40, 0.08), 0 2px 5px rgba(28, 43, 40, 0.04);
+  --rm-shadow-dark: 0 14px 36px rgba(15, 25, 23, 0.24), 0 2px 8px rgba(15, 25, 23, 0.14);
+  --rm-shadow-md: 0 18px 46px rgba(15, 25, 23, 0.2), 0 4px 12px rgba(28, 43, 40, 0.08);
+  --rm-shadow-glow: 0 0 0 1px rgba(114, 168, 148, 0.22), 0 10px 28px rgba(28, 43, 40, 0.16);
 
-  /* Backdrop Blur Tiers */
-  --rm-blur-sm: blur(10px);
-  --rm-blur-md: blur(16px);
-  --rm-blur-lg: blur(24px);
+  /* Restrained Blur (floating overlays, nav, toolbars only) */
+  --rm-blur-sm: blur(8px);
+  --rm-blur-md: blur(12px);
+  --rm-blur-lg: blur(18px);
 
-  /* Vertical Rhythm */
+  /* Spacing Rhythm */
   --rm-space-section: 24px;
   --rm-space-card: 22px 24px;
 
-  --rm-transition: 180ms cubic-bezier(0.22, 0.85, 0.3, 1);
+  /* Calm Transitions */
+  --rm-transition: 175ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }

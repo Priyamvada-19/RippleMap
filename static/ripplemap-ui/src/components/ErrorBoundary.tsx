@@ -82,7 +82,9 @@ export class ErrorBoundary extends React.Component<
               className="rm-card-compact rm-mono"
               style={{
                 fontSize: 12,
-                color: 'var(--rm-danger)',
+                color: '#F8D4CC',
+                background: 'rgba(199, 121, 104, 0.2)',
+                borderColor: 'rgba(214, 134, 116, 0.48)',
                 marginBottom: 16,
                 wordBreak: 'break-word',
               }}
