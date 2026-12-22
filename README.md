@@ -1,6 +1,5 @@
 # RippleMap
 ### Every engineering change leaves a ripple. See where it travels.
-![Uploading RippleMap_LandingPage.png…]()
 
 **An Engineering Observatory for change impact intelligence, dependency discovery, risk analysis, and release confidence — built natively on Atlassian Forge.**
 
