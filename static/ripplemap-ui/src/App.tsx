@@ -26,6 +26,8 @@ import { ActivityPage } from './features/activity/ActivityPage';
 import { ChangeWatchPage } from './features/change-watch/ChangeWatchPage';
 import { OverviewPage } from './features/dashboard/OverviewPage';
 import { ImpactExplorerPage } from './features/impact-explorer/ImpactExplorerPage';
+import { LandingPage } from './features/landing/LandingPage';
+import { APP_ROUTE_HASH, resolveShellRoute, type ShellRoute } from './features/landing/landingRoute';
 import { ChangeReviewPassportsPage } from './features/passports/ChangeReviewPassportsPage';
 import { ReleaseReadinessPage } from './features/readiness/ReleaseReadinessPage';
 import { RiskAnalysisPage } from './features/risk-analysis/RiskAnalysisPage';
@@ -142,6 +144,9 @@ export const App: React.FC = () => {
   const [isRetryingConnection, setIsRetryingConnection] = useState(false);
   const [bootstrapped, setBootstrapped] = useState(false);
   const [mode, setMode] = useState<'live' | 'demo'>('demo');
+  const [shellRoute, setShellRoute] = useState<ShellRoute>(() =>
+    resolveShellRoute(typeof window !== 'undefined' ? window.location.hash : '', false)
+  );
   const [activePage, setActivePage] = useState<DashboardPage>('overview');
   const [riskFilterPreset, setRiskFilterPreset] = useState<'ALL' | 'HIGH_CRIT'>('ALL');
 
@@ -414,7 +419,31 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const syncRoute = () => {
+      setShellRoute(resolveShellRoute(window.location.hash, forgeCtx.isIssuePanel));
+    };
+    syncRoute();
+    window.addEventListener('hashchange', syncRoute);
+    window.addEventListener('popstate', syncRoute);
+    return () => {
+      window.removeEventListener('hashchange', syncRoute);
+      window.removeEventListener('popstate', syncRoute);
+    };
+  }, [forgeCtx.isIssuePanel]);
+
+  const handleEnterApp = () => {
+    if (window.location.hash !== APP_ROUTE_HASH) {
+      window.history.pushState({ view: 'app' }, '', APP_ROUTE_HASH);
+    }
+    setShellRoute('app');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (shellRoute !== 'app' && !forgeCtx.isIssuePanel) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const isTyping =
         target &&
@@ -433,7 +462,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [shellRoute, forgeCtx.isIssuePanel]);
 
   const handleRetryConnection = async () => {
     setIsRetryingConnection(true);
@@ -1552,6 +1581,10 @@ export const App: React.FC = () => {
         )}
       </>
     );
+  }
+
+  if (shellRoute === 'landing') {
+    return <LandingPage onExploreApp={handleEnterApp} />;
   }
 
   return (
