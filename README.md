@@ -2,7 +2,7 @@
 ### Every engineering change leaves a ripple. See where it travels.
 
 <p align="center">
-  <img src="RippleMap_LandingPage.webp" 
+  <img src="assets/RippleMap_LandingPage.png" 
        alt="RippleMap Landing Page"
        width="100%">
 </p>
